@@ -344,7 +344,7 @@ void workerTask(void *arg) {
 WebServer server(80);
 Preferences prefs;
 String wifiSSID, wifiPass;
-static bool wifiStarted = false, serverRunning = false;
+static bool wifiStarted = false, serverRunning = false, mdnsUp = false;
 static File uploadFile;
 
 // --- upload page: browser crops to 466x466, encodes MJPEG AVI, POSTs to /upload ---
@@ -374,7 +374,7 @@ function buildAVI(frames,fps){
  W(str('LIST'));W(u8(hdrlLen));W(str('hdrl'));
  W(str('avih'));W(u8(56));W(u8(us));W(u8(0));W(u8(0));W(u8(0x10));W(u8(frames.length));W(u8(0));W(u8(1));W(u8(0));W(u8(SIZE));W(u8(SIZE));W(u8(0));W(u8(0));W(u8(0));W(u8(0));
  W(str('LIST'));W(u8(strlLen));W(str('strl'));
- W(str('strh'));W(u8(56));W(str('vidsMJPG'));W(u8(0));W(u8(0));W(u8(0));W(u8(0));W(u8(1));W(u8(fps));W(u8(0));W(u8(frames.length));W(u8(0));W(u8(0xFFFFFFFF));W(u8(0));W(u8(SIZE<<16));W(u8(SIZE));
+ W(str('strh'));W(u8(56));W(str('vidsMJPG'));W(u8(0));W(u8(0));W(u8(0));W(u8(1));W(u8(fps));W(u8(0));W(u8(frames.length));W(u8(0));W(u8(0xFFFFFFFF));W(u8(0));W(u8(SIZE<<16));W(u8(SIZE));
  W(str('strf'));W(u8(40));W(u8(40));W(u8(SIZE));W(u8(SIZE));W(u8(1|24<<16));W(str('MJPG'));W(u8(SIZE*SIZE*3));W(u8(0));W(u8(0));W(u8(0));W(u8(0));
  W(str('LIST'));W(u8(moviLen));W(str('movi'));
  const movi=p;
@@ -386,19 +386,24 @@ function buildAVI(frames,fps){
 async function convert(file){
  const v=document.createElement('video');v.muted=true;v.playsInline=true;
  v.src=URL.createObjectURL(file);
- await new Promise(r=>v.onloadedmetadata=r);
+ await new Promise((r,j)=>{v.onloadedmetadata=r;v.onerror=()=>j(new Error('browser cannot read this file'))});
+ if(!v.videoWidth)throw new Error('browser cannot decode this codec - try H.264 MP4');
  const n=Math.min(Math.max(1,Math.round(v.duration*FPS)),FPS*MAXS);
  const cv=document.createElement('canvas');cv.width=cv.height=SIZE;
  const cx=cv.getContext('2d');
  const side=Math.min(v.videoWidth,v.videoHeight);
  const sx=(v.videoWidth-side)/2,sy=(v.videoHeight-side)/2;
- const frames=[];
+ const frames=[];let anyBright=false;
  for(let i=0;i<n;i++){
   v.currentTime=i/FPS;await new Promise(r=>v.onseeked=r);
   cx.drawImage(v,sx,sy,side,side,0,0,SIZE,SIZE);
+  // catch browsers that decode nothing: every frame comes out solid black
+  const px=cx.getImageData(0,0,SIZE,SIZE).data;
+  for(let k=0;k<px.length;k+=997*4){if(px[k]>16||px[k+1]>16||px[k+2]>16){anyBright=true;break}}
   frames.push(new Uint8Array(await(await new Promise(r=>cv.toBlob(r,'image/jpeg',0.6))).arrayBuffer()));
  }
  URL.revokeObjectURL(v.src);
+ if(!anyBright)throw new Error('video decoded to black - codec unsupported, try H.264 MP4');
  return buildAVI(frames,FPS);
 }
 document.getElementById('go').onclick=async()=>{
@@ -489,6 +494,14 @@ void improvRpc(uint8_t *d, uint8_t len) {
 }
 
 void improvPoll() {
+  // Broadcast state once a second for the first 15 s after boot: port open
+  // resets the board, so client probes sent during boot are lost and the
+  // client relies on our broadcast instead.
+  static uint32_t nextAnnounce = 0;
+  if (Serial && millis() < 15000 && millis() >= nextAnnounce) {
+    nextAnnounce = millis() + 1000;
+    improvState(WiFi.status() == WL_CONNECTED ? 0x04 : 0x02);
+  }
   static uint8_t buf[260];
   static int pos = 0;
   while (Serial.available()) {
@@ -527,21 +540,45 @@ String videoJson() {
   return j + "]";
 }
 
+// Decode the first frame of an AVI into an 80x80 preview. Safe to call only
+// while the worker is not reading the SD card (setup, or TRANSFER screen).
+void makePreview(VideoEntry &entry) {
+  File f = SD_MMC.open(entry.path);
+  if (!f) return;
+  video = f;
+  rdLen = rdPos = 0;
+  jlen[0] = nextFrame(jpegBuf[0]);
+  if (!jlen[0]) return;
+  decodeSlot(0);
+  if (state[0] != ST_PIXEL) return;
+  entry.preview = (uint16_t *)heap_caps_malloc(PREVIEW_SIZE * PREVIEW_SIZE * 2, MALLOC_CAP_SPIRAM);
+  if (!entry.preview) return;
+  int side = min(imgW[0], imgH[0]);
+  for (int y = 0; y < PREVIEW_SIZE; y++) {
+    for (int x = 0; x < PREVIEW_SIZE; x++) {
+      int sx = (imgW[0] - side) / 2 + x * side / PREVIEW_SIZE;
+      int sy = (imgH[0] - side) / 2 + y * side / PREVIEW_SIZE;
+      entry.preview[y * PREVIEW_SIZE + x] = pixBuf[0][sy * imgW[0] + sx];
+    }
+  }
+}
+
 void handleUpload() {
   HTTPUpload &u = server.upload();
   if (u.status == UPLOAD_FILE_START) {
     String name = safeName(u.filename);
     if (!name.endsWith(".avi")) name += ".avi";
-    SD_MMC.mkdir("/video");
-    uploadFile = SD_MMC.open("/video/" + name, FILE_WRITE);
+    uploadFile = SD_MMC.open("/" + name, FILE_WRITE);
   } else if (u.status == UPLOAD_FILE_WRITE) {
     if (uploadFile) uploadFile.write(u.buf, u.currentSize);
   } else if (u.status == UPLOAD_FILE_END) {
     if (uploadFile) uploadFile.close();
-    String path = "/video/" + safeName(u.filename);
+    String path = "/" + safeName(u.filename);
     if (!path.endsWith(".avi")) path += ".avi";
     for (auto &v : videos) if (v.path == path) return;
     videos.push_back({path, nullptr});
+    makePreview(videos.back());
+    video.close();
   }
 }
 
@@ -554,7 +591,7 @@ void startServer() {
   });
   server.on("/delete", HTTP_GET, [] {
     if (!server.hasArg("name")) { server.send(400, "text/plain", "name required"); return; }
-    String path = "/video/" + safeName(server.arg("name"));
+    String path = "/" + safeName(server.arg("name"));
     SD_MMC.remove(path);
     for (auto it = videos.begin(); it != videos.end(); ++it)
       if (it->path == path) { videos.erase(it); break; }
@@ -583,11 +620,12 @@ void transferInit() {
 void transferPoll() {
   if (WiFi.status() == WL_CONNECTED) {
     if (!serverRunning) {
-      MDNS.begin("ornament");
+      mdnsUp = MDNS.begin("ornament");
+      Serial.println(mdnsUp ? "mDNS up: ornament.local" : "mDNS failed");
       startServer();
     }
     String s = "http://" + WiFi.localIP().toString();
-    s += "\nornament.local";
+    if (mdnsUp) s += "\nornament.local";
     if (s != transferStatus) { transferStatus = s; drawMenu(); }
     server.handleClient();
   } else if (wifiStarted && WiFi.status() == WL_CONNECT_FAILED) {
@@ -599,6 +637,11 @@ void transferPoll() {
 
 void setup() {
   Serial.begin(115200);
+  uint32_t bootWait = millis() + 2000;
+  while (millis() < bootWait) {   // catch Improv probes sent right after flashing
+    improvPoll();
+    delay(5);
+  }
   prefs.begin("wifi", true);
   wifiSSID = prefs.getString("ssid");
   wifiPass = prefs.getString("pass");
@@ -610,6 +653,7 @@ void setup() {
   if (!ui->begin(GFX_SKIP_OUTPUT_BEGIN)) Serial.println("Canvas alloc failed");
   setupButtons();
 
+  improvPoll();
   SD_MMC.setPins(SDMMC_CLK, SDMMC_CMD, SDMMC_DATA);
   if (!SD_MMC.begin("/sdcard", true)) {
     Serial.println("SD mount failed");
@@ -643,26 +687,8 @@ void setup() {
   }
 
   for (auto &entry : videos) {
-    video = SD_MMC.open(entry.path);
-    rdLen = rdPos = 0;
-    if (!video) continue;
-    jlen[0] = nextFrame(jpegBuf[0]);
-    if (jlen[0]) {
-      decodeSlot(0);
-      if (state[0] == ST_PIXEL) {
-        entry.preview = (uint16_t *)heap_caps_malloc(PREVIEW_SIZE * PREVIEW_SIZE * 2, MALLOC_CAP_SPIRAM);
-        if (entry.preview) {
-          int side = min(imgW[0], imgH[0]);
-          for (int y = 0; y < PREVIEW_SIZE; y++) {
-            for (int x = 0; x < PREVIEW_SIZE; x++) {
-              int sx = (imgW[0] - side) / 2 + x * side / PREVIEW_SIZE;
-              int sy = (imgH[0] - side) / 2 + y * side / PREVIEW_SIZE;
-              entry.preview[y * PREVIEW_SIZE + x] = pixBuf[0][sy * imgW[0] + sx];
-            }
-          }
-        }
-      }
-    }
+    improvPoll();
+    makePreview(entry);
     video.close();
   }
   video = SD_MMC.open(videos[0].path);
@@ -703,5 +729,5 @@ void loop() {
   state[cur] = ST_EMPTY;   // consumed; reader may refill
   cur ^= 1;
 
-  Serial.printf("wait+dec %lu  draw %lu\n", t1 - t0, t2 - t1);
+  if (Serial) Serial.printf("wait+dec %lu  draw %lu\n", t1 - t0, t2 - t1);
 }

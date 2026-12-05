@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 
 $cli      = 'arduino-cli'
 $sketch   = '.'
-$fqbn     = 'esp32:esp32:esp32s3:PSRAM=opi'
+$fqbn     = 'esp32:esp32:esp32s3:PSRAM=opi,CDCOnBoot=cdc,PartitionScheme=huge_app'
 $libs     = 'Arduino/libraries'
 $buildDir = Join-Path $PSScriptRoot 'build'
 $fwDir    = Join-Path $PSScriptRoot 'firmware'

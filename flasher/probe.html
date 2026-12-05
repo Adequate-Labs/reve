@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Improv probe</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>body{font-family:monospace;max-width:640px;margin:2rem auto;white-space:pre-wrap}</style>
+</head>
+<body>
+  <button id="c">Connect &amp; probe</button>
+  <div id="log"></div>
+  <script>
+    const log = m => document.getElementById('log').textContent += m + '\n';
+    const hex = b => [...b].map(x => x.toString(16).padStart(2, '0')).join(' ');
+
+    function improvPacket(type, data) {
+      const p = [...'IMPROV'].map(c => c.charCodeAt(0));
+      p.push(1, type, data.length, ...data);
+      p.push(p.reduce((s, x) => s + x, 0) & 0xFF);
+      return new Uint8Array(p);
+    }
+
+    document.getElementById('c').onclick = async () => {
+      const port = await navigator.serial.requestPort();
+      await port.open({ baudRate: 115200 });
+      log('connected (board just reset - waiting 3s for boot)');
+      const reader = port.readable.getReader();
+      const writer = port.writable.getWriter();
+      let done = false;
+      // print everything the device sends for the next 10s
+      const readLoop = (async () => {
+        while (!done) {
+          try {
+            const { value, done: d } = await reader.read();
+            if (d) break;
+            if (value) log('< ' + hex(value) + '   |' + String.fromCharCode(...value.map(b => b >= 32 && b < 127 ? b : 46)) + '|');
+          } catch (e) { break; }
+        }
+      })();
+
+      await new Promise(r => setTimeout(r, 3000));   // let the board finish booting
+      for (let i = 0; i < 3; i++) {                   // retry like a real client would
+        for (const data of [[3, 0], [2, 0]]) {        // device info, current state
+          const pkt = improvPacket(0x03, data);
+          log('> ' + hex(pkt));
+          await writer.write(pkt);
+        }
+        await new Promise(r => setTimeout(r, 1000));
+      }
+      writer.releaseLock();
+      await new Promise(r => setTimeout(r, 3000));
+      done = true;
+      try { reader.cancel(); } catch (e) {}
+      reader.releaseLock();
+      await port.close();
+      log('done');
+    };
+  </script>
+</body>
+</html>
