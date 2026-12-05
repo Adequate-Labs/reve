@@ -99,7 +99,7 @@ void menuText(const char *text, int cy, int size, uint16_t color) {
 }
 
 // soft, light palette
-#define COL_BG     0xF7DE  // off-white
+#define COL_BG     0xE75C  // off-white
 #define COL_CARD   0xFFFF  // white
 #define COL_ACCENT 0xAEB5  // pastel teal
 #define COL_TEXT   0x31A6  // dark gray
