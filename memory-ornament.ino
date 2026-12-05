@@ -9,6 +9,7 @@
 #include <ESPmDNS.h>
 #include <Preferences.h>
 #include <vector>
+#include <math.h>
 #include "FreeSansBold10pt7b.h"
 #include "pin_config.h"
 
@@ -104,6 +105,49 @@ void menuText(const char *text, int cy, int size, uint16_t color) {
 #define COL_TEXT   0x31A6  // dark gray
 #define COL_MUTED  0x8C51  // light gray
 
+bool hasHoldAction(int i) {
+  return screen != PLAYBACK && (i == 1 || screen == MENU ||
+    (screen == VIDEOS && !videos.empty() && playbackReady && requestedVideo < 0));
+}
+
+int holdProgress(int i, uint32_t now) {
+  const Button &b = buttons[i];
+  uint32_t elapsed = now - b.pressedAt;
+  if (!hasHoldAction(i) || !b.down || b.handled || elapsed <= 200) return 0;
+  return min(25UL, (elapsed - 200) * 25 / (HOLD_MS - 200));
+}
+
+void drawMenuControls() {
+  ui->fillRect(390, 80, 63, 310, COL_BG);
+  uint32_t now = millis();
+  for (int i = 0; i < 2; i++) {
+    if (!hasHoldAction(i)) continue;
+    int progress = holdProgress(i, now);
+    for (int step = 0; step <= 50; step++) {
+      float angle = (i == 0 ? -41.0f : 16.0f) + step * 0.5f;
+      float radians = angle * DEG_TO_RAD;
+      uint16_t color = step < progress * 2 ? 0x4C8E : 0xCEB9;
+      ui->fillCircle(lroundf(233 + 216 * cosf(radians)),
+                     lroundf(233 + 216 * sinf(radians)), 2, color);
+    }
+    int y = i == 0 ? 135 : 331;
+    for (int stroke = -1; stroke <= 1; stroke++) {
+      if (i == 1) {
+        ui->drawLine(404, y - 6 + stroke, 398, y + stroke, 0x32E9);
+        ui->drawLine(398, y + stroke, 404, y + 6 + stroke, 0x32E9);
+        ui->drawLine(398, y + stroke, 409, y + stroke, 0x32E9);
+      } else if (screen == VIDEOS) {
+        ui->drawLine(398 + stroke, y - 6, 407 + stroke, y, 0x32E9);
+        ui->drawLine(407 + stroke, y, 398 + stroke, y + 6, 0x32E9);
+        ui->drawLine(398 + stroke, y - 6, 398 + stroke, y + 6, 0x32E9);
+      } else {
+        ui->drawLine(395, y + stroke, 400, y + 5 + stroke, 0x32E9);
+        ui->drawLine(400, y + 5 + stroke, 408, y - 5 + stroke, 0x32E9);
+      }
+    }
+  }
+}
+
 void drawVideos() {
   ui->fillScreen(COL_BG);
   menuText("Videos", 55, 2, COL_MUTED);
@@ -143,8 +187,7 @@ void drawVideos() {
     ui->setCursor(180, y + 46 - y1 - h / 2);
     ui->print(name);
   }
-  menuText("Hold top: play", 398, 1, COL_MUTED);
-  menuText("Hold bottom: back", 423, 1, COL_MUTED);
+  drawMenuControls();
   ui->flush();
 }
 
@@ -161,26 +204,24 @@ void drawMenu() {
       line += 34;
       part = nl < 0 ? "" : part.substring(nl + 1);
     }
-    menuText("Hold bottom: back", 404, 1, COL_MUTED);
+    drawMenuControls();
     ui->flush();
     return;
   }
-  menuText(screen == MENU ? "Menu" : "Settings", 110, 2, COL_MUTED);
+  menuText(screen == MENU ? "Menu" : "Settings", 112, 1, COL_MUTED);
   if (screen == MENU) {
     const char *items[] = {"Videos", "Settings", "Transfer"};
     for (int i = 0; i < 3; i++) {
-      int y = 180 + i * 84;
+      int y = 151 + i * 73;
       bool sel = selected == i;
-      ui->fillRoundRect(93, y, 280, 66, 33, COL_CARD);
-      if (sel) ui->fillRoundRect(93, y, 280, 66, 33, COL_ACCENT);
-      menuText(items[i], y + 33, 1, sel ? COL_CARD : COL_TEXT);
+      ui->fillRoundRect(99, y, 268, 59, 29, sel ? COL_ACCENT : COL_CARD);
+      menuText(items[i], y + 30, 1, COL_TEXT);
     }
-    menuText("Hold top: select", 376, 1, COL_MUTED);
   } else {
     ui->fillRoundRect(93, 200, 280, 66, 33, COL_CARD);
     menuText("Coming soon", 233, 1, COL_MUTED);
   }
-  menuText("Hold bottom: back", 404, 1, COL_MUTED);
+  drawMenuControls();
   ui->flush();
 }
 
@@ -238,6 +279,18 @@ void pollButtons() {
       b.handled = true;
       buttonAction(i, true);
     }
+  }
+  static uint32_t lastFeedback = 0;
+  static int previousProgress[2] = {0, 0};
+  if (screen != PLAYBACK && now - lastFeedback >= 20) {
+    int top = holdProgress(0, now), bottom = holdProgress(1, now);
+    if (top != previousProgress[0] || bottom != previousProgress[1]) {
+      drawMenuControls();
+      ui->flush();
+    }
+    previousProgress[0] = top;
+    previousProgress[1] = bottom;
+    lastFeedback = now;
   }
 }
 
