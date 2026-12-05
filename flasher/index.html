@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Memory Ornament Flasher</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+  <style>
+    body { font-family: sans-serif; max-width: 480px; margin: 3rem auto; padding: 0 1rem; }
+  </style>
+</head>
+<body>
+  <h1>Memory Ornament</h1>
+  <p>Plug in the ornament over USB, then:</p>
+  <esp-web-install-button manifest="manifest.json">
+    <button slot="activate">Install / Update Firmware</button>
+    <span slot="unsupported">This page needs a browser with WebSerial (Chrome or Edge).</span>
+    <span slot="not-allowed">Serial access was blocked — allow it and reload.</span>
+  </esp-web-install-button>
+  <p>After flashing, the page will offer to connect the device to your Wi-Fi.</p>
+</body>
+</html>

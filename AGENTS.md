@@ -1,0 +1,38 @@
+# AGENTS.md
+
+Handoff notes for the next agent working on this project.
+
+## What this is
+
+`memory-ornament` — an Arduino sketch for the Waveshare **ESP32-S3-Touch-AMOLED-1.75** (466×466 round AMOLED, QSPI CO5300 display). It plays the first `.avi` found on the SD card in a loop. Video must be **MJPEG AVI** — see `docs/video-player.md` for the full architecture (dual-core decode pipeline) and the ffmpeg conversion recipe. `docs/TODO.md` has the planned feature list.
+
+## Build environment
+
+- Arduino IDE, board "ESP32S3 Dev Module" for the Waveshare board.
+- Libraries come from Waveshare's bundle — copy `ESP32-S3-Touch-AMOLED-1.75-main/examples/arduino/libraries/*` into the Arduino `libraries/` folder. That folder also contains `Mylibrary/pin_config.h` (all board pins) and `lv_conf.h` (must sit next to `lvgl/`).
+- Extra dependency to install via Library Manager: **JPEGDEC** (Larry Bank).
+- **Required IDE setting**: `Tools → PSRAM → OPI PSRAM`. Without it, frame buffer allocation fails silently-ish (prints to Serial).
+- **lv_conf.h edits already applied** (keep them): `LV_MEM_CUSTOM 1`, `LV_USE_SJPG 1`. Note: the current sketch does not actually use LVGL for drawing anymore — video is drawn straight through Arduino_GFX. LVGL will matter again for the UI features in TODO.md.
+- Serial monitor at 115200 — the sketch prints which stage failed and per-frame timings.
+- Verified command-line build (PowerShell): `& 'arduino-cli' compile --fqbn esp32:esp32:esp32s3:PSRAM=opi --libraries 'Arduino/libraries' '.'`.
+
+## Conventions / gotchas
+
+- **Sketch folder rule**: only `.ino`/`.h`/`.cpp` belonging to the sketch may live in `memory-ornament/` — the Arduino IDE validates every file there (this is why the Waveshare repo folder and the test videos should stay outside it).
+- The video pipeline: scan bytes for `FF D8`…`FF D9` markers (no real AVI parsing), JPEGDEC decodes on both cores into PSRAM pixel buffers, `gfx->draw16bitRGBBitmap` pushes the whole frame. Pixel format is `RGB565_LITTLE_ENDIAN` — if colors ever look swapped, that's the flag.
+- Slot handoff between cores uses `volatile` flags, not mutexes — keep it that way unless adding real synchronization.
+- User preference: **simple English, terms explained on first use, minimal code** — this is a learning project being built incrementally.
+- In the intended orientation, top is PWR and bottom is BOOT. PWR reads high on TCA9554 address `0x20`, input register 0, bit 4; configure bit 4 as input in register 3 and non-inverted in register 2. BOOT reads low on GPIO0. I2C uses `IIC_SDA` / `IIC_SCL` from `pin_config.h`.
+- Menu controls: top press opens; top/bottom taps move up/down; hold top for 700 ms to select; hold bottom for 700 ms to go back. Release PWR after the action; its hardware long-hold power-off behavior still applies. Videos shows a vertical carousel with rounded cards, first-frame previews, and filenames; Settings is a placeholder. Playback pauses while menus are open.
+- Video discovery scans `/` and `/video` for `.avi` files at startup. Previews are 80×80 center crops cached in PSRAM (12,800 bytes each). Video switching is requested by the UI and performed by the worker, which resets both frame slots and the SD read buffer before acknowledging the request.
+- Keep button polling active while waiting for video frames, including when SD/video setup fails.
+
+## Files
+
+- `memory-ornament.ino` — the sketch (all logic lives here, single file)
+- `GLOSSARY.md` — canonical project terms (slot, pipeline, screens, top/bottom button, transfer mode, Improv)
+- `docs/adr/` — architecture decision records; add one when making a hard-to-reverse or surprising choice
+- `docs/video-player.md` — architecture, diagrams, timings, ffmpeg recipe
+- `docs/TODO.md` — planned features (selector UI, sleep, upload tool, etc.)
+- `ESP32-S3-Touch-AMOLED-1.75-main/` — Waveshare reference repo (examples, pin_config, media guide). Keep it out of the sketch folder.
+- `lady.avi`, `test-video-lady.mp4` — local test media (the .avi goes on the SD card, FAT32)

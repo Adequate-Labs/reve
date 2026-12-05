@@ -1,0 +1,3 @@
+# Provision Wi-Fi over USB serial using Improv, from the flasher page
+
+Wi-Fi credentials reach the device through the Improv serial protocol: the flasher page sends `IMPROV`-framed packets while the device is still plugged in for flashing, and the firmware stores them in NVS via `Preferences` for use on every later boot. Chosen over alternatives like a captive-portal AP mode or BLE provisioning because the serial connection already exists at flashing time — no extra radio, no extra pairing step, and the same page that flashes firmware can hand over credentials in one flow. Consequence: serial output and Improv packets share the UART, so anything else writing to `Serial` during provisioning can corrupt a packet.

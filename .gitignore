@@ -1,0 +1,6 @@
+# Local test media (copy .avi to SD card; sources kept outside git)
+*.avi
+*.mp4
+
+# Accidental artifact
+nul

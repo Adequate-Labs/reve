@@ -1,0 +1,3 @@
+# Decode frames on both cores through a two-slot pipeline
+
+JPEG decode is the bottleneck (~145 ms per 466×466 frame), so decoding is split across the ESP32-S3's two cores. Two slots in PSRAM hold frames; core 0 fills empty slots from the SD card and decodes slot 0, core 1 decodes slot 1 and draws every finished frame in order. Slot handoff uses `volatile` state flags (EMPTY / JPEG_READY / PIXEL_READY), deliberately not mutexes — each transition is a single-word write and the owner of each state is fixed, so a real lock would add overhead without buying correctness. This almost doubles the frame rate over single-core decode.

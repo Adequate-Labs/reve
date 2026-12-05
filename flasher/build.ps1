@@ -1,0 +1,23 @@
+# Compiles the sketch and stages the firmware binaries esp-web-tools needs.
+$ErrorActionPreference = 'Stop'
+
+$cli      = 'arduino-cli'
+$sketch   = '.'
+$fqbn     = 'esp32:esp32:esp32s3:PSRAM=opi'
+$libs     = 'Arduino/libraries'
+$buildDir = Join-Path $PSScriptRoot 'build'
+$fwDir    = Join-Path $PSScriptRoot 'firmware'
+
+& $cli compile --fqbn $fqbn --libraries $libs --output-dir $buildDir $sketch
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+$bootApp = Get-ChildItem "$env:LOCALAPPDATA/Arduino15/packages/esp32/hardware/esp32/*/tools/partitions/boot_app0.bin" | Select-Object -First 1
+if (-not $bootApp) { throw 'boot_app0.bin not found under the esp32 core package' }
+
+New-Item -ItemType Directory -Force $fwDir | Out-Null
+Copy-Item "$buildDir/memory-ornament.ino.bootloader.bin"  $fwDir
+Copy-Item "$buildDir/memory-ornament.ino.partitions.bin" $fwDir
+Copy-Item "$buildDir/memory-ornament.ino.bin"            $fwDir
+Copy-Item $bootApp.FullName "$fwDir/boot_app0.bin"
+
+Get-ChildItem $fwDir

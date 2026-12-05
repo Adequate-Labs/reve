@@ -1,0 +1,148 @@
+# Video Player — How It Works
+
+This document describes the software in `memory-ornament.ino`.
+
+## What the software does
+
+The device plays a video file in a loop.
+The file is on a microSD card.
+The file is an AVI file.
+Each frame of the video is a JPEG image.
+The screen is a 466 by 466 pixel AMOLED display.
+The video has no sound.
+
+## The main idea
+
+The chip is an ESP32-S3.
+It has two CPU cores.
+The two cores do work at the same time.
+This is called a pipeline.
+
+Two data areas are used.
+They are called slots.
+Frames go to the slots one after the other.
+Frame 0 goes to slot 0, frame 1 goes to slot 1, frame 2 goes to slot 0 again.
+
+Slot ownership:
+
+- Core 0 reads the SD card and fills both slots with JPEG data.
+- Core 0 decodes slot 0 only.
+- Core 1 decodes slot 1 only.
+- Core 1 draws both slots on the screen, always in frame order.
+
+## Flow diagram
+
+```mermaid
+flowchart TD
+    subgraph Setup["Startup (runs one time)"]
+        A1["Start the display"] --> A2["Mount the SD card"]
+        A2 --> A3["Find the first .avi file"]
+        A3 --> A4["Reserve memory in PSRAM"]
+        A4 --> A5["Start the worker on core 0"]
+    end
+
+    subgraph Cores["The two cores"]
+        direction LR
+        subgraph Core0["Core 0 — worker task"]
+            B1["Read bytes from SD card"] --> B2["Find JPEG start and end markers"]
+            B2 --> B3["Copy the frame into a free slot"]
+            B3 --> B4["Decode slot 0 frames"]
+        end
+        subgraph Core1["Core 1 — main loop"]
+            C1["Wait for the next slot"] --> C2["Decode slot 1 frames"]
+            C2 --> C3["Draw the finished frame on the screen"]
+            C3 --> C4["Free the slot"]
+        end
+    end
+
+    Setup --> Cores
+```
+
+## Data flow for one frame
+
+Each slot has a state: EMPTY, JPEG_READY, PIXEL_READY.
+The state tells each core what it is permitted to do.
+Core 0 fills an EMPTY slot with JPEG data.
+The owner core decodes a JPEG_READY slot into pixels.
+Core 1 draws a PIXEL_READY slot, then makes it EMPTY again.
+This keeps the two cores from changing the same data at the same time.
+
+```mermaid
+sequenceDiagram
+    participant SD as SD card
+    participant JB as JPEG buffer (PSRAM)
+    participant C0 as Core 0
+    participant C1 as Core 1
+    participant PB as Pixel buffer (PSRAM)
+    participant SC as Screen
+
+    C0->>SD: Read bytes in 16 KB pieces
+    C0->>JB: Copy bytes between markers FF D8 and FF D9
+    C0->>C0: Decode JPEG to RGB565 pixels (slot 0)
+    C1->>C1: Decode JPEG to RGB565 pixels (slot 1)
+    C0->>PB: Write decoded pixels
+    C1->>PB: Write decoded pixels
+    C1->>SC: Send the full frame in one write
+```
+
+## How a frame is found in the file
+
+The code does not read the AVI structure.
+It scans the bytes of the file.
+A JPEG image starts with the bytes FF D8.
+A JPEG image ends with the bytes FF D9.
+The code copies the bytes between these markers into a buffer.
+At the end of the file the code goes back to the start.
+This makes the video play in a loop.
+
+## Memory use
+
+The large data areas are in PSRAM.
+PSRAM is the slow external memory of the board.
+It is large: 8 MB.
+It must be enabled in the Arduino IDE.
+The setting is Tools, then PSRAM, then OPI PSRAM.
+
+| Data area | Size | Purpose |
+| --- | --- | --- |
+| jpegBuf, two times | 512 KB each | Holds one encoded JPEG frame |
+| pixBuf, two times | about 435 KB each | Holds one decoded frame |
+| rdbuf | 16 KB | Holds one piece of SD card data |
+
+## Speed limits
+
+Measured times for one 466 by 466 frame:
+
+| Step | Time |
+| --- | --- |
+| Read from SD card | 57 ms. Hidden by the pipeline |
+| Decode the JPEG | about 145 ms per core |
+| Draw on the screen | about 40 ms |
+
+The JPEG decode is the slowest step.
+The two cores decode two frames at the same time.
+This almost doubles the frame rate.
+
+## How to make the video file
+
+MP4 files are not supported.
+Use FFmpeg on a computer to convert them:
+
+```powershell
+ffmpeg -hide_banner -y -i "input.mp4" -map 0:v:0 -map_metadata -1 -vf "fps=10,crop='min(iw\,ih)':'min(iw\,ih)',scale=466:466,setsar=1" -c:v mjpeg -q:v 6 -pix_fmt yuvj420p -tag:v MJPG -an -f avi "video.avi"
+```
+
+Rules for the video file:
+
+- AVI container, MJPEG video stream, baseline JPEG frames.
+- Maximum size is 466 by 466 pixels.
+- No audio.
+- Copy the file to the root of the SD card, or to the folder /video.
+- The SD card must use the FAT32 format.
+
+## Limits that are known
+
+- Bytes in the file that look like FF D8 or FF D9 by accident can cause one bad frame. The next frame will be good again.
+- The video plays as fast as it can. It does not follow the frame rate in the file.
+- A frame that is larger than 512 KB is cut off. The image will be bad for that frame.
+- If the decode of a frame fails, the frame is skipped.

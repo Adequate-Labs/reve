@@ -1,0 +1,3 @@
+# Menu actions fire on button release because PWR long-hold powers off
+
+The top button is the board's power button, read through the TCA9554 I2C expander; holding it long enough triggers a hardware power-off the firmware cannot intercept. So the UI never acts on press-and-hold of the top button in a way that invites the user to keep holding: the hold threshold is 700 ms, the action fires when the threshold is crossed or on release, and the user is expected to let go. This is a hardware constraint that is invisible in the navigation code — without this note, the release-based handling looks like an odd choice rather than a forced one.

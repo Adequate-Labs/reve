@@ -1,0 +1,3 @@
+# Draw video through Arduino_GFX directly, not LVGL
+
+LVGL is configured in the project (custom `lv_conf.h` sits next to the library) but the sketch no longer renders through it. Video frames go straight to the CO5300 via `gfx->draw16bitRGBBitmap` — LVGL's flush callback would add a copy and latency the pipeline can't afford, and there is no UI during playback. Menus are drawn into an `Arduino_Canvas` (a full-screen RAM framebuffer) instead, mainly because the display has an odd-x pixel-pairing quirk that corrupts direct pixel writes; flushing a canvas sidesteps it. LVGL may return when the planned UI features get complex enough to need it.
