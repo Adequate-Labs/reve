@@ -4,9 +4,7 @@
 #include <Wire.h>
 #include <esp_heap_caps.h>
 #include <JPEGDEC.h>
-#include <WiFi.h>
-#include <WebServer.h>
-#include <ESPmDNS.h>
+#include "transfer.h"
 #include <Preferences.h>
 #include <SensorQMI8658.hpp>
 #include <vector>
@@ -38,8 +36,6 @@ static JPEGDEC jpeg[2];
 
 enum Screen { PLAYBACK, MENU, VIDEOS, SETTINGS, TRANSFER };
 static volatile Screen screen = PLAYBACK;
-static String transferStatus;
-void transferInit();
 static int selected = 0;
 // Mocked settings values - UI only, no behavior wired up yet
 static int selectedSetting = 0;
@@ -412,7 +408,7 @@ void drawMenu() {
   if (screen == TRANSFER) {
     menuText("Wi-Fi Upload", 110, 2, COL_MUTED);
     int line = 200;
-    for (String part = transferStatus; part.length();) {
+    for (String part = transferStatus(); part.length();) {
       int nl = part.indexOf('\n');
       String s = nl < 0 ? part : part.substring(0, nl);
       menuText(s.c_str(), line, 1, COL_TEXT);
@@ -624,212 +620,6 @@ void workerTask(void *arg) {
   }
 }
 
-// ---------- Wi-Fi transfer mode ----------
-
-WebServer server(80);
-Preferences prefs;
-String wifiSSID, wifiPass;
-static bool wifiStarted = false, serverRunning = false, mdnsUp = false;
-static File uploadFile;
-
-// --- upload page: browser crops to 466x466, encodes MJPEG AVI, POSTs to /upload ---
-static const char TRANSFER_PAGE[] PROGMEM = R"PAGE(
-<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Memory Ornament</title><style>
-body{font-family:sans-serif;max-width:480px;margin:2rem auto;padding:0 1rem}
-button{font-size:1rem;padding:.6rem 1rem}#log{white-space:pre-wrap;font-size:.85rem}
-#spin{display:none;width:1.1em;height:1.1em;margin-left:.6em;vertical-align:-.15em;
- border:3px solid #ccc;border-top-color:#333;border-radius:50%;animation:r .8s linear infinite}
-body.busy #spin{display:inline-block}
-@keyframes r{to{transform:rotate(360deg)}}
-</style></head><body>
-<h2>Memory Ornament</h2>
-<p>Videos are center-cropped to 466x466 and converted to 15 fps AVI on this device before upload.</p>
-<input type="file" id="f" accept="video/*" multiple><span id="spin"></span>
-<button id="go">Convert &amp; upload</button>
-<div id="log"></div>
-<script>
-const FPS=15, SIZE=466, MAXS=180;
-const log=m=>document.getElementById('log').textContent+=m+'\n';
-const fi=document.getElementById('f');
-let picked=false;
-fi.addEventListener('click',()=>{picked=false;document.body.classList.add('busy')});
-fi.addEventListener('change',()=>{picked=true;document.body.classList.remove('busy');
- log(fi.files.length+' file(s) selected')});
-// dialog cancelled -> no change event; clear spinner when focus returns
-addEventListener('focus',()=>setTimeout(()=>{if(!picked)document.body.classList.remove('busy')},300));
-function u8(v){const b=new Uint8Array(4);new DataView(b.buffer).setUint32(0,v,true);return b}
-function str(s){return[...s].map(c=>c.charCodeAt(0))}
-function buildAVI(frames,fps){
- const us=Math.round(1e6/fps);
- const moviLen=4+frames.reduce((s,f)=>s+8+f.length+(f.length&1),0);
- const strlLen=4+64+48, hdrlLen=4+64+8+strlLen, idxLen=16*frames.length;
- const out=new Uint8Array(8+4+8+hdrlLen+8+moviLen+8+idxLen);let p=0,off=[];
- const W=a=>{out.set(a,p);p+=a.length};
- W(str('RIFF'));W(u8(4+8+hdrlLen+8+moviLen+8+idxLen));W(str('AVI '));
- W(str('LIST'));W(u8(hdrlLen));W(str('hdrl'));
- W(str('avih'));W(u8(56));W(u8(us));W(u8(0));W(u8(0));W(u8(0x10));W(u8(frames.length));W(u8(0));W(u8(1));W(u8(0));W(u8(SIZE));W(u8(SIZE));W(u8(0));W(u8(0));W(u8(0));W(u8(0));
- W(str('LIST'));W(u8(strlLen));W(str('strl'));
- W(str('strh'));W(u8(56));W(str('vidsMJPG'));W(u8(0));W(u8(0));W(u8(0));W(u8(1));W(u8(fps));W(u8(0));W(u8(frames.length));W(u8(0));W(u8(0xFFFFFFFF));W(u8(0));W(u8(SIZE<<16));W(u8(SIZE));
- W(str('strf'));W(u8(40));W(u8(40));W(u8(SIZE));W(u8(SIZE));W(u8(1|24<<16));W(str('MJPG'));W(u8(SIZE*SIZE*3));W(u8(0));W(u8(0));W(u8(0));W(u8(0));
- W(str('LIST'));W(u8(moviLen));W(str('movi'));
- const movi=p;
- for(const f of frames){off.push(p-movi);W(str('00dc'));W(u8(f.length));W(f);if(f.length&1)p++}
- W(str('idx1'));W(u8(idxLen));
- for(let i=0;i<frames.length;i++){W(str('00dc'));W(u8(0x10));W(u8(off[i]));W(u8(frames[i].length))}
- return out;
-}
-async function convert(file){
- const v=document.createElement('video');v.muted=true;v.playsInline=true;
- v.src=URL.createObjectURL(file);
- await new Promise((r,j)=>{v.onloadedmetadata=r;v.onerror=()=>j(new Error('browser cannot read this file'))});
- if(!v.videoWidth)throw new Error('browser cannot decode this codec - try H.264 MP4');
- const n=Math.min(Math.max(1,Math.round(v.duration*FPS)),FPS*MAXS);
- const cv=document.createElement('canvas');cv.width=cv.height=SIZE;
- const cx=cv.getContext('2d');
- const side=Math.min(v.videoWidth,v.videoHeight);
- const sx=(v.videoWidth-side)/2,sy=(v.videoHeight-side)/2;
- const frames=[];let anyBright=false;
- for(let i=0;i<n;i++){
-  v.currentTime=i/FPS;await new Promise(r=>v.onseeked=r);
-  cx.drawImage(v,sx,sy,side,side,0,0,SIZE,SIZE);
-  // catch browsers that decode nothing: every frame comes out solid black
-  const px=cx.getImageData(0,0,SIZE,SIZE).data;
-  for(let k=0;k<px.length;k+=997*4){if(px[k]>16||px[k+1]>16||px[k+2]>16){anyBright=true;break}}
-  frames.push(new Uint8Array(await(await new Promise(r=>cv.toBlob(r,'image/jpeg',0.6))).arrayBuffer()));
- }
- URL.revokeObjectURL(v.src);
- if(!anyBright)throw new Error('video decoded to black - codec unsupported, try H.264 MP4');
- return buildAVI(frames,FPS);
-}
-document.getElementById('go').onclick=async()=>{
- const files=document.getElementById('f').files;
- const go=document.getElementById('go');
- go.disabled=true;document.body.classList.add('busy');
- for(const file of files){
-  const name=file.name.replace(/\.[^.]+$/,'').replace(/[^\w.-]/g,'_')+'.avi';
-  log('Converting '+file.name+' ...');
-  try{
-   const avi=await convert(file);
-   log('Uploading '+name+' ('+(avi.length>>10)+' KB) ...');
-   const fd=new FormData();fd.append('file',new Blob([avi]),name);
-   const r=await fetch('/upload',{method:'POST',body:fd});
-   log(r.ok?'Done: '+name:'Upload failed: '+r.status);
-  }catch(e){log('Error on '+file.name+': '+e.message)}
- }
- go.disabled=false;document.body.classList.remove('busy');
-};
-</script></body></html>
-)PAGE";
-
-// --- Improv Wi-Fi over Serial (provisioning from the flasher page) ---
-// Packet: "IMPROV" ver(1) type(1) len(1) data checksum(sum of all prior bytes & 0xFF)
-
-void improvSend(uint8_t type, const uint8_t *data, uint8_t len) {
-  uint8_t sum = 0;
-  uint8_t head[9] = {'I','M','P','R','O','V',1,type,len};
-  for (int i = 0; i < 9; i++) sum += head[i];
-  for (int i = 0; i < len; i++) sum += data[i];
-  Serial.write(head, 9);
-  Serial.write(data, len);
-  Serial.write(sum);
-}
-
-void improvState(uint8_t s) { improvSend(0x01, &s, 1); }
-void improvError(uint8_t e) { improvSend(0x02, &e, 1); }
-
-void improvResult(uint8_t cmd, std::vector<String> strings) {
-  uint8_t buf[128];
-  buf[0] = cmd;
-  int p = 2;
-  for (auto &s : strings) {
-    buf[p++] = s.length();
-    memcpy(buf + p, s.c_str(), s.length());
-    p += s.length();
-  }
-  buf[1] = p - 2;
-  improvSend(0x04, buf, p);
-}
-
-String deviceURL() { return "http://" + WiFi.localIP().toString(); }
-
-bool wifiConnect(const String &ssid, const String &pass) {
-  WiFi.mode(WIFI_STA);
-  WiFi.begin(ssid.c_str(), pass.c_str());
-  for (int i = 0; i < 100 && WiFi.status() != WL_CONNECTED; i++) delay(100);
-  return WiFi.status() == WL_CONNECTED;
-}
-
-void improvRpc(uint8_t *d, uint8_t len) {
-  if (len < 2) { improvError(0x01); return; }
-  switch (d[0]) {
-    case 0x01: {                                    // send Wi-Fi settings
-      int sl = d[2], pl = (3 + sl < len) ? d[3 + sl] : 0;
-      String ssid((char *)d + 3, sl), pass((char *)d + 4 + sl, pl);
-      prefs.begin("wifi", false);
-      prefs.putString("ssid", ssid);
-      prefs.putString("pass", pass);
-      prefs.end();
-      wifiSSID = ssid; wifiPass = pass;
-      improvState(0x03);                            // provisioning
-      if (wifiConnect(ssid, pass)) {
-        improvState(0x04);                          // provisioned
-        improvResult(0x01, {deviceURL()});
-      } else {
-        improvError(0x03);
-        improvState(0x02);
-      }
-      break;
-    }
-    case 0x02:                                      // request current state
-      improvState(WiFi.status() == WL_CONNECTED ? 0x04 : 0x02);
-      if (WiFi.status() == WL_CONNECTED) improvResult(0x02, {deviceURL()});
-      break;
-    case 0x03:                                      // request device info
-      improvResult(0x03, {"memory-ornament", "1.0", "esp32-s3", "Memory Ornament"});
-      break;
-    default: improvError(0x02);
-  }
-}
-
-void improvPoll() {
-  // Broadcast state once a second for the first 15 s after boot: port open
-  // resets the board, so client probes sent during boot are lost and the
-  // client relies on our broadcast instead.
-  static uint32_t nextAnnounce = 0;
-  if (Serial && millis() < 15000 && millis() >= nextAnnounce) {
-    nextAnnounce = millis() + 1000;
-    improvState(WiFi.status() == WL_CONNECTED ? 0x04 : 0x02);
-  }
-  static uint8_t buf[260];
-  static int pos = 0;
-  while (Serial.available()) {
-    uint8_t b = Serial.read();
-    if (pos < 6) {                                  // resync on "IMPROV"
-      if (b == "IMPROV"[pos]) buf[pos++] = b;
-      else pos = (b == 'I') ? (buf[0] = b, 1) : 0;
-      continue;
-    }
-    buf[pos++] = b;
-    if (pos == 9 && buf[8] > 248) { pos = 0; continue; }
-    if (pos < 9 || pos < 10 + buf[8]) continue;
-    int len = buf[8];
-    uint8_t sum = 0;
-    for (int i = 0; i < 9 + len; i++) sum += buf[i];
-    if (sum == buf[9 + len] && buf[6] == 1 && buf[7] == 0x03) improvRpc(buf + 9, len);
-    else if (sum != buf[9 + len]) improvError(0x01);
-    pos = 0;
-  }
-}
-
-// --- web server ---
-
-String safeName(String n) {
-  String out;
-  for (char c : n) if (isalnum(c) || c == '.' || c == '-' || c == '_') out += c;
-  return out;
-}
-
 String videoJson() {
   String j = "[";
   for (size_t i = 0; i < videos.size(); i++) {
@@ -862,76 +652,16 @@ void makePreview(VideoEntry &entry) {
   }
 }
 
-void handleUpload() {
-  HTTPUpload &u = server.upload();
-  if (u.status == UPLOAD_FILE_START) {
-    String name = safeName(u.filename);
-    if (!name.endsWith(".avi")) name += ".avi";
-    uploadFile = SD_MMC.open("/" + name, FILE_WRITE);
-  } else if (u.status == UPLOAD_FILE_WRITE) {
-    if (uploadFile) uploadFile.write(u.buf, u.currentSize);
-  } else if (u.status == UPLOAD_FILE_END) {
-    if (uploadFile) uploadFile.close();
-    String path = "/" + safeName(u.filename);
-    if (!path.endsWith(".avi")) path += ".avi";
-    for (auto &v : videos) if (v.path == path) return;
-    videos.push_back({path, nullptr});
-    makePreview(videos.back());
-    video.close();
-  }
+void videoUploaded(const String &path) {
+  for (auto &v : videos) if (v.path == path) return;
+  videos.push_back({path, nullptr});
+  makePreview(videos.back());
+  video.close();
 }
 
-void startServer() {
-  server.on("/", HTTP_GET, [] {
-    server.send_P(200, "text/html", TRANSFER_PAGE);
-  });
-  server.on("/list", HTTP_GET, [] {
-    server.send(200, "application/json", videoJson());
-  });
-  server.on("/delete", HTTP_GET, [] {
-    if (!server.hasArg("name")) { server.send(400, "text/plain", "name required"); return; }
-    String path = "/" + safeName(server.arg("name"));
-    SD_MMC.remove(path);
-    for (auto it = videos.begin(); it != videos.end(); ++it)
-      if (it->path == path) { videos.erase(it); break; }
-    server.send(200, "text/plain", "deleted");
-  });
-  server.on("/upload", HTTP_POST, [] {
-    server.send(200, "text/plain", "ok");
-  }, handleUpload);
-  server.begin();
-  serverRunning = true;
-}
-
-void transferInit() {
-  if (wifiSSID.isEmpty()) {
-    transferStatus = "No Wi-Fi saved\nUse the flasher page";
-    return;
-  }
-  if (WiFi.status() != WL_CONNECTED && !wifiStarted) {
-    wifiStarted = true;
-    WiFi.mode(WIFI_STA);
-    WiFi.begin(wifiSSID.c_str(), wifiPass.c_str());
-  }
-  transferStatus = "Connecting...";
-}
-
-void transferPoll() {
-  if (WiFi.status() == WL_CONNECTED) {
-    if (!serverRunning) {
-      mdnsUp = MDNS.begin("ornament");
-      Serial.println(mdnsUp ? "mDNS up: ornament.local" : "mDNS failed");
-      startServer();
-    }
-    String s = "http://" + WiFi.localIP().toString();
-    if (mdnsUp) s += "\nornament.local";
-    if (s != transferStatus) { transferStatus = s; drawMenu(); }
-    server.handleClient();
-  } else if (wifiStarted && WiFi.status() == WL_CONNECT_FAILED) {
-    transferStatus = "Connect failed";
-    drawMenu();
-    wifiStarted = false;
-  }
+void videoRemoved(const String &path) {
+  for (auto it = videos.begin(); it != videos.end(); ++it)
+    if (it->path == path) { videos.erase(it); break; }
 }
 
 void setup() {
@@ -941,10 +671,7 @@ void setup() {
     improvPoll();
     delay(5);
   }
-  prefs.begin("wifi", true);
-  wifiSSID = prefs.getString("ssid");
-  wifiPass = prefs.getString("pass");
-  prefs.end();
+  transferSetup({videoJson, videoUploaded, videoRemoved});
   Preferences settings;
   if (settings.begin("settings", true)) {
     setBright = constrain(settings.getInt("brightness", 8), 1, 10);
@@ -1011,7 +738,11 @@ void loop() {
   pollButtons();
   pollDialMotion();
   improvPoll();
-  if (screen == TRANSFER) { transferPoll(); delay(1); return; }
+  if (screen == TRANSFER) {
+    if (transferPoll()) drawMenu();
+    delay(1);
+    return;
+  }
   if (screen != PLAYBACK || !playbackReady || requestedVideo >= 0) {
     delay(1);
     return;

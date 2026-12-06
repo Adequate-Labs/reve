@@ -1,6 +1,6 @@
 # Firmware Flashing and Video Upload — How It Works
 
-This document describes two features: the browser flasher in `flasher/` and the Wi-Fi video upload in `memory-ornament.ino`.
+This document describes two features: the browser flasher in `flasher/` and the Wi-Fi video upload in `transfer.cpp`. The sketch keeps ownership of the video catalog and previews; `transfer.h` connects the upload module to it through three callbacks.
 
 ## The two parts
 
@@ -26,7 +26,8 @@ The manifest lists the binary files and where each one goes in flash memory:
 | memory-ornament.ino.bin | 0x10000 | The sketch |
 
 `flasher/build.ps1` compiles the sketch and copies these files into `flasher/firmware/`.
-The folder is committed to git so GitHub Pages can serve it.
+For local development, run `./flasher/build.ps1 -CompileOnly` in PowerShell to compile without replacing committed firmware. Both modes reuse intermediate files in ignored `flasher/build/cache`; the exported binaries go to `flasher/build`.
+The firmware folder is committed to git so GitHub Pages can serve it.
 The page also works from a local server, for example `npx serve flasher`.
 
 ## Wi-Fi provisioning over Improv
@@ -98,7 +99,7 @@ Leaving the screen pauses the server but does not disconnect Wi-Fi.
 ## What the upload page does
 
 The heavy work happens in the browser, not on the device.
-The page is plain HTML and JavaScript served from flash (`TRANSFER_PAGE`).
+The page is plain HTML and JavaScript served from flash (`TRANSFER_PAGE` in `transfer_page.h`, included only by `transfer.cpp`).
 
 ```mermaid
 flowchart LR

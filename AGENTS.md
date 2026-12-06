@@ -16,6 +16,10 @@ Handoff notes for the next agent working on this project.
 - Serial monitor at 115200 — the sketch prints which stage failed and per-frame timings.
 - Verified command-line build (PowerShell): `& 'arduino-cli' compile --fqbn esp32:esp32:esp32s3:PSRAM=opi,CDCOnBoot=cdc,PartitionScheme=huge_app --libraries 'Arduino/libraries' '.'`.
 
+- Development build without staging committed firmware: `./flasher/build.ps1 -CompileOnly` in PowerShell. The script uses a persistent intermediate cache in ignored `flasher/build/cache`, exports binaries to `flasher/build`, and uses `--jobs 0` for available CPU cores. Omit `-CompileOnly` to also stage release binaries in `flasher/firmware`. Arduino IDE and direct CLI builds may use different caches; compare timings within the same workflow. If PowerShell blocks scripts, do not change execution policy automatically: call Arduino CLI directly with `--build-path './flasher/build/cache' --output-dir './flasher/build' --jobs 0` added to the verified compile command above.
+
+- Build timing checkpoint (2026-12-05, single samples): before transfer extraction, default-cache unchanged build 6.7 s and a whitespace-only sketch edit 61.0 s; after extraction with explicit build cache, unchanged build 6.3 s and a formatting-only sketch edit 10.6 s. These measure extraction plus the build-path change together, not isolated gains. First runs were 74.5 s / 77.9 s respectively. Firmware upload speed is unaffected by source-file splitting.
+
 ## Conventions / gotchas
 
 - **Sketch folder rule**: only `.ino`/`.h`/`.cpp` belonging to the sketch may live in `memory-ornament/` — the Arduino IDE validates every file there (this is why the Waveshare repo folder and the test videos should stay outside it).
@@ -32,7 +36,9 @@ Handoff notes for the next agent working on this project.
 
 ## Files
 
-- `memory-ornament.ino` — the sketch (all logic lives here, single file)
+- `memory-ornament.ino` — playback pipeline, video catalog/previews, menus, buttons, and motion settings. Networking is separate.
+- `transfer.cpp` / `transfer.h` — Wi-Fi, Improv Serial, and HTTP uploads. `transferSetup` takes three catalog callbacks (list JSON, uploaded path, removed path). Poll Improv throughout startup/loop; poll transfer only on the Transfer screen. `transferPoll()` reports status changes; only the sketch draws the UI. Preserve the existing worker/SD ownership rules when changing these callbacks.
+- `transfer_page.h` — embedded upload HTML/JavaScript, included only by `transfer.cpp` so page edits do not recompile the sketch.
 - `flasher/` — ESP Web Tools page (`index.html`, `manifest.json`, `build.ps1`; `firmware/` bins get committed). Run `flasher/build.ps1` to compile + stage; serve the dir over localhost or GitHub Pages to flash. The sketch implements Improv Serial, so the page's "Connect to Wi-Fi" button provisions and stores creds in `Preferences`.
 - `GLOSSARY.md` — canonical project terms (slot, pipeline, screens, top/bottom button, transfer mode, Improv)
 - `docs/adr/` — architecture decision records; add one when making a hard-to-reverse or surprising choice
