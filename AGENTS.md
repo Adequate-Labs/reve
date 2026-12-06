@@ -20,6 +20,8 @@ Handoff notes for the next agent working on this project.
 
 - Build timing checkpoint (2026-12-05, single samples): before transfer extraction, default-cache unchanged build 6.7 s and a whitespace-only sketch edit 61.0 s; after extraction with explicit build cache, unchanged build 6.3 s and a formatting-only sketch edit 10.6 s. These measure extraction plus the build-path change together, not isolated gains. First runs were 74.5 s / 77.9 s respectively. Firmware upload speed is unaffected by source-file splitting.
 
+- After motion extraction (2026-12-05), a formatting-only sketch rebuild with the same explicit cache took 10.3 s (single sample), versus 10.6 s before. No meaningful additional timing gain established; SensorLib is now isolated for independent edits.
+
 ## Conventions / gotchas
 
 - **Sketch folder rule**: only `.ino`/`.h`/`.cpp` belonging to the sketch may live in `memory-ornament/` — the Arduino IDE validates every file there (this is why the Waveshare repo folder and the test videos should stay outside it).
@@ -36,7 +38,8 @@ Handoff notes for the next agent working on this project.
 
 ## Files
 
-- `memory-ornament.ino` — playback pipeline, video catalog/previews, menus, buttons, and motion settings. Networking is separate.
+- `memory-ornament.ino` — playback pipeline, video catalog/previews, menus, buttons, and settings editing/persistence. Networking and sensor tracking are separate.
+- `motion.cpp` / `motion.h` — QMI8658 setup and rotation dial tracking; only this implementation includes SensorLib. Call `motionSetup()` after button setup initializes Wire. Call `motionPollDial(active, value)` every loop: inactive resets the rotation anchor; active polls at most every 40 ms, re-anchors on unsuitable orientation/acceleration, and updates the 1-10 value only when returning true. The sketch determines whether editing is active and applies previews/redraws; the module does not know about screens, buttons, display brightness, or Preferences.
 - `transfer.cpp` / `transfer.h` — Wi-Fi, Improv Serial, and HTTP uploads. `transferSetup` takes three catalog callbacks (list JSON, uploaded path, removed path). Poll Improv throughout startup/loop; poll transfer only on the Transfer screen. `transferPoll()` reports status changes; only the sketch draws the UI. Preserve the existing worker/SD ownership rules when changing these callbacks.
 - `transfer_page.h` — embedded upload HTML/JavaScript, included only by `transfer.cpp` so page edits do not recompile the sketch.
 - `flasher/` — ESP Web Tools page (`index.html`, `manifest.json`, `build.ps1`; `firmware/` bins get committed). Run `flasher/build.ps1` to compile + stage; serve the dir over localhost or GitHub Pages to flash. The sketch implements Improv Serial, so the page's "Connect to Wi-Fi" button provisions and stores creds in `Preferences`.

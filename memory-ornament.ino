@@ -6,7 +6,7 @@
 #include <JPEGDEC.h>
 #include "transfer.h"
 #include <Preferences.h>
-#include <SensorQMI8658.hpp>
+#include "motion.h"
 #include <vector>
 #include <math.h>
 #include "FreeSansBold10pt7b.h"
@@ -67,8 +67,6 @@ struct Button {
   uint32_t changedAt = 0, pressedAt = 0;
 };
 static Button buttons[2];
-static SensorQMI8658 motion;
-static bool motionReady = false;
 
 void applyBrightness(int value) {
   gfx->setBrightness(map(value, 1, 10, 0, 255));
@@ -353,51 +351,12 @@ void drawSettings() {
   ui->flush();
 }
 
-void setupMotion() {
-  if (motion.begin(Wire, QMI8658_L_SLAVE_ADDRESS, IIC_SDA, IIC_SCL)) {
-    motionReady = motion.configAccelerometer(SensorQMI8658::ACC_RANGE_2G,
-      SensorQMI8658::ACC_ODR_125Hz, SensorQMI8658::LPF_MODE_0) == 0
-      && motion.enableAccelerometer();
-  }
-  if (!motionReady) Serial.println("Motion setup failed - dial adjustment unavailable");
-}
-
 void pollDialMotion() {
-  static bool anchored = false;
-  static float filteredX = 0, filteredY = 0, lastAngle = 0, position = 0;
-  static uint32_t lastPoll = 0;
-  if (!motionReady || screen != SETTINGS || !editingSens
-      || buttons[0].raw || buttons[1].raw) {
-    anchored = false;
-    return;
-  }
-  uint32_t now = millis();
-  if (now - lastPoll < 40) return;
-  lastPoll = now;
-  float x, y, z;
-  if (!motion.getDataReady() || !motion.getAccelerometer(x, y, z)) return;
-  float magnitude = x * x + y * y + z * z;
-  if (magnitude < 0.49f || magnitude > 1.69f || x * x + y * y < 0.1225f) {
-    anchored = false;
-    return;
-  }
-  filteredX = anchored ? filteredX + 0.25f * (x - filteredX) : x;
-  filteredY = anchored ? filteredY + 0.25f * (y - filteredY) : y;
-  float angle = atan2f(filteredY, filteredX) * RAD_TO_DEG;
-  if (!anchored) {
-    lastAngle = angle;
-    position = editValue;
-    anchored = true;
-    return;
-  }
-  float delta = angle - lastAngle;
-  if (delta > 180) delta -= 360;
-  if (delta < -180) delta += 360;
-  lastAngle = angle;
-  position -= delta / 20.0f;
-  float value = constrain(position, 1.0f, 10.0f);
-  if (fabsf(value - editValue) < 0.65f) return;
-  previewDialValue(lroundf(value));
+  bool active = screen == SETTINGS && editingSens
+    && !buttons[0].raw && !buttons[1].raw;
+  int value = editValue;
+  if (!motionPollDial(active, value)) return;
+  previewDialValue(value);
   drawSettings();
 }
 
@@ -684,7 +643,7 @@ void setup() {
   ui = new Arduino_Canvas(LCD_WIDTH, LCD_HEIGHT, gfx);
   if (!ui->begin(GFX_SKIP_OUTPUT_BEGIN)) Serial.println("Canvas alloc failed");
   setupButtons();
-  setupMotion();
+  motionSetup();
 
   improvPoll();
   SD_MMC.setPins(SDMMC_CLK, SDMMC_CMD, SDMMC_DATA);
