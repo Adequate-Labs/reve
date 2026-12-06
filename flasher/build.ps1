@@ -1,4 +1,6 @@
 # Compiles the sketch and stages the firmware binaries esp-web-tools needs.
+param([switch]$CompileOnly)
+
 $ErrorActionPreference = 'Stop'
 
 $cli      = 'arduino-cli'
@@ -8,8 +10,9 @@ $libs     = 'Arduino/libraries'
 $buildDir = Join-Path $PSScriptRoot 'build'
 $fwDir    = Join-Path $PSScriptRoot 'firmware'
 
-& $cli compile --fqbn $fqbn --libraries $libs --output-dir $buildDir $sketch
+& $cli compile --fqbn $fqbn --libraries $libs --build-path (Join-Path $buildDir 'cache') --output-dir $buildDir --jobs 0 $sketch
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+if ($CompileOnly) { return }
 
 $bootApp = Get-ChildItem "$env:LOCALAPPDATA/Arduino15/packages/esp32/hardware/esp32/*/tools/partitions/boot_app0.bin" | Select-Object -First 1
 if (-not $bootApp) { throw 'boot_app0.bin not found under the esp32 core package' }
