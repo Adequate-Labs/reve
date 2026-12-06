@@ -27,6 +27,7 @@ Handoff notes for the next agent working on this project.
 - Video discovery scans `/` and `/video` for `.avi` files at startup. Previews are 80×80 center crops cached in PSRAM (12,800 bytes each). Video switching is requested by the UI and performed by the worker, which resets both frame slots and the SD read buffer before acknowledging the request.
 - Keep button polling active while waiting for video frames, including when SD/video setup fails.
 - Brightness persists as an integer at `settings/brightness` in Preferences. Its dial also reads the QMI8658 through SensorLib: rotation in the display plane changes one level per 20 degrees, clockwise to increase. Opening the dial immediately previews a temporary value of 5. Rotation edits only that preview; hold top to save it to Preferences, or hold bottom to cancel and restore the saved brightness. Re-anchoring uses the current preview value. Hold the display roughly upright; flat orientation and strong acceleration pause/re-anchor adjustment. Brightness adjustment is accelerometer-only; button holds still exit its dial.
+- Shake sensitivity shares the brightness dial controls (start at 5, rotation-only, top hold saves, bottom hold cancels) and persists as an integer at `settings/shakeSens`, default 5, range 1-10. Its preview never changes display brightness. Shake detection/threshold behavior is not implemented yet.
 - Commit work in logical chunks as you go (not retroactively) using conventional commit prefixes (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`).
 
 ## Files

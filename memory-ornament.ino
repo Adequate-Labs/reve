@@ -44,7 +44,7 @@ static int selected = 0;
 // Mocked settings values - UI only, no behavior wired up yet
 static int selectedSetting = 0;
 static int setBright = 8;      // 1..10
-static int editBright = 5;
+static int editValue = 5;
 static int setPlayback = 0;    // 0 Slideshow, 1 Manual
 static int setSleep = 1;       // index into SLEEP_OPTS (default 30 min)
 static int setShakeWake = 1;   // 0 Off, 1 On
@@ -78,20 +78,22 @@ void applyBrightness(int value) {
   gfx->setBrightness(map(value, 1, 10, 0, 255));
 }
 
-void previewBrightness(int value) {
-  editBright = constrain(value, 1, 10);
-  applyBrightness(editBright);
+void previewDialValue(int value) {
+  editValue = constrain(value, 1, 10);
+  if (selectedSetting == 0) applyBrightness(editValue);
 }
 
-void saveBrightness() {
-  if (editBright == setBright) return;
+void saveDialValue() {
+  int &saved = selectedSetting == 0 ? setBright : setShakeSens;
+  const char *key = selectedSetting == 0 ? "brightness" : "shakeSens";
+  if (editValue == saved) return;
   Preferences settings;
   if (!settings.begin("settings", false)) {
     Serial.println("Could not open settings for saving");
     return;
   }
-  if (settings.putInt("brightness", editBright)) setBright = editBright;
-  else Serial.println("Could not save brightness");
+  if (settings.putInt(key, editValue)) saved = editValue;
+  else Serial.println("Could not save dial setting");
   settings.end();
 }
 
@@ -322,9 +324,9 @@ void drawSettings() {
   const char *labels[] = {"Brightness", "Playback", "Auto sleep", "Shake to wake", "Shake to play", "Shake sensitivity"};
   const char *values[] = {"", setPlayback ? "Manual" : "Slideshow", SLEEP_OPTS[setSleep],
                           setShakeWake ? "On" : "Off", SHAKE_OPTS[setShakeVideo], ""};
-  const int sliderVal[] = {editingSens && selectedSetting == 0 ? editBright : setBright, 0, 0, 0, 0, setShakeSens};
+  const int sliderVal[] = {setBright, 0, 0, 0, 0, setShakeSens};
   const bool isSlider[] = {true, false, false, false, false, true};
-  if (editingSens) { drawValueDial(labels[selectedSetting], sliderVal[selectedSetting]); return; }
+  if (editingSens) { drawValueDial(labels[selectedSetting], editValue); return; }
   if (editingOpt) { drawOptionMenu(labels[selectedSetting], OPT_LISTS[selectedSetting], OPT_COUNTS[selectedSetting], optSel); return; }
   int off = constrain(selectedSetting - 2, 0, NUM_SETTINGS - SETTINGS_VIS);
   ui->fillScreen(COL_BG);
@@ -361,14 +363,14 @@ void setupMotion() {
       SensorQMI8658::ACC_ODR_125Hz, SensorQMI8658::LPF_MODE_0) == 0
       && motion.enableAccelerometer();
   }
-  if (!motionReady) Serial.println("Motion setup failed - brightness adjustment unavailable");
+  if (!motionReady) Serial.println("Motion setup failed - dial adjustment unavailable");
 }
 
-void pollBrightnessMotion() {
+void pollDialMotion() {
   static bool anchored = false;
   static float filteredX = 0, filteredY = 0, lastAngle = 0, position = 0;
   static uint32_t lastPoll = 0;
-  if (!motionReady || screen != SETTINGS || !editingSens || selectedSetting != 0
+  if (!motionReady || screen != SETTINGS || !editingSens
       || buttons[0].raw || buttons[1].raw) {
     anchored = false;
     return;
@@ -388,7 +390,7 @@ void pollBrightnessMotion() {
   float angle = atan2f(filteredY, filteredX) * RAD_TO_DEG;
   if (!anchored) {
     lastAngle = angle;
-    position = editBright;
+    position = editValue;
     anchored = true;
     return;
   }
@@ -398,8 +400,8 @@ void pollBrightnessMotion() {
   lastAngle = angle;
   position -= delta / 20.0f;
   float value = constrain(position, 1.0f, 10.0f);
-  if (fabsf(value - editBright) < 0.65f) return;
-  previewBrightness(lroundf(value));
+  if (fabsf(value - editValue) < 0.65f) return;
+  previewDialValue(lroundf(value));
   drawSettings();
 }
 
@@ -451,12 +453,10 @@ void buttonAction(int i, bool held) {
   } else if (screen == SETTINGS) {
     if (editingSens) {
       if (held) {
-        if (selectedSetting == 0) {
-          if (i == 0) saveBrightness();
-          applyBrightness(setBright);
-        }
+        if (i == 0) saveDialValue();
+        if (selectedSetting == 0) applyBrightness(setBright);
         editingSens = false;
-      } else if (selectedSetting != 0) setShakeSens = constrain(setShakeSens + (i == 0 ? -1 : 1), 1, 10);
+      }
     } else if (editingOpt) {
       int n = OPT_COUNTS[selectedSetting];
       if (held) { if (i == 0) setSettingValue(selectedSetting, optSel); editingOpt = false; }
@@ -464,7 +464,7 @@ void buttonAction(int i, bool held) {
     } else if (held) {
       if (selectedSetting == 0 || selectedSetting == 5) {
         editingSens = true;
-        if (selectedSetting == 0) previewBrightness(5);
+        previewDialValue(5);
       } else { editingOpt = true; optSel = settingValue(selectedSetting); }
     } else selectedSetting = (selectedSetting + (i == 0 ? -1 : 1) + NUM_SETTINGS) % NUM_SETTINGS;
   } else if (screen == VIDEOS && !videos.empty()) {
@@ -934,6 +934,7 @@ void setup() {
   Preferences settings;
   if (settings.begin("settings", true)) {
     setBright = constrain(settings.getInt("brightness", 8), 1, 10);
+    setShakeSens = constrain(settings.getInt("shakeSens", 5), 1, 10);
     settings.end();
   }
   gfx->begin();
@@ -994,7 +995,7 @@ void setup() {
 void loop() {
   // slot to show next (alternates)
   pollButtons();
-  pollBrightnessMotion();
+  pollDialMotion();
   improvPoll();
   if (screen == TRANSFER) { transferPoll(); delay(1); return; }
   if (screen != PLAYBACK || !playbackReady || requestedVideo >= 0) {
