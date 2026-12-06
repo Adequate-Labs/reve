@@ -67,14 +67,19 @@ Options: 5 min / 30 min (default) / 1 hour / 1 day / Never, persisted as
   (CO5300 DISPOFF + SLPIN), then `powerSleep()` in `power.cpp`:
   `transferShutdown()` (server stop + WiFi off), `videoStop()` (worker exits
   on its next loop, closes the file, `SD_MMC.end()`), then
-  `esp_deep_sleep_start()`.
+  `esp_deep_sleep_start()` (chip sleep; "deep sleep" in user docs means the
+  escalated full power-off below).
+- Panel rails stay ON in sleep. Disabling the ALDO/BLDO display rails was
+  tested and RAISED draw (~4.3 → ~7.4 mA) — powered MCU/I2C lines feed the
+  half-dead chips and can't be isolated. VCC3V3 peripherals (SD, codec)
+  set the ~4.3 mA floor.
 - Wake source: `ext1` on GPIO0 (BOOT, low). A wake is a reset; `setup()`
   reinitializes everything — no resume logic.
 - Shake-to-wake (GPIO21/QMI8658 WoM) is NOT armed yet — see feature 2.
 
-### Escalation to full shutdown
+### Escalation to "deep sleep" (full power off)
 
-Deep sleep also arms `esp_sleep_enable_timer_wakeup` for 3 days
+Sleep also arms `esp_sleep_enable_timer_wakeup` for 8 days
 (`ESCALATE_US` in `power.cpp`); wake sources fire together, whichever first.
 
 - `powerCheckEscalation()` runs at the top of `setup()`, before any
@@ -89,12 +94,10 @@ Deep sleep also arms `esp_sleep_enable_timer_wakeup` for 3 days
 
 - Verify on hardware which AXP2101 rails stay on in deep sleep — the QMI8658
   needs to remain powered for wake-on-motion.
-- Escalation delay is a fixed 3-day constant; could become a setting later.
-- Measured on USB power meter: video 82 mA, menu ~50 mA, deep sleep 4.3 mA,
-  full shutdown 1.2 mA (meter floor) → ~13 h playback, ~10.5 days deep
-  sleep, ~38 days off on 1100 mAh. See [power.md](power.md). Optional
-  improvement: disabling unused AXP2101 rails before sleeping could cut the
-  4.3 mA deep-sleep draw (MCU alone is ~10 µA; the rest is peripheral rails).
+- Escalation delay is a fixed 8-day constant; could become a setting later.
+- Measured on USB power meter: video 82 mA, menu ~50 mA, sleep 4.3 mA,
+  deep sleep (full off) 1.2 mA (meter floor) → ~13 h playback, ~10.5 days
+  asleep, ~38 days off on 1100 mAh. See [power.md](power.md).
 
 ## 2. Shake to wake (default on)
 

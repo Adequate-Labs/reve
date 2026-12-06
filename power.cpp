@@ -8,8 +8,9 @@
 #include "video.h"
 #include "transfer.h"
 
-// After this long in deep sleep, wake briefly and shut down via the PMU.
-static const uint64_t ESCALATE_US = 3ULL * 24 * 3600 * 1000000;  // 3 days
+// After this long asleep, wake briefly and shut down via the PMU
+// ("deep sleep": full power off, only PWR button or USB revives).
+static const uint64_t ESCALATE_US = 8ULL * 24 * 3600 * 1000000;  // 8 days
 static const uint64_t WAKE_BOOT_PIN = 1ULL << 0;                 // GPIO0, low
 
 static XPowersPMU pmu;
@@ -23,9 +24,9 @@ static void pmuBegin() {
 
 void powerCheckEscalation() {
   if (esp_sleep_get_wakeup_cause() != ESP_SLEEP_WAKEUP_TIMER) return;
-  // Escalation deadline reached: power everything off, display stays dark.
+  // Deep-sleep deadline reached: power everything off, display stays dark.
   pmuBegin();
-  Serial.println("Escalating to full power off");
+  Serial.println("Escalating to deep sleep (full power off)");
   delay(20);
   pmu.shutdown();
   delay(100);                  // in case shutdown is slow
@@ -37,7 +38,7 @@ void powerSleep() {
   videoStop();
   esp_sleep_enable_ext1_wakeup(WAKE_BOOT_PIN, ESP_EXT1_WAKEUP_ANY_LOW);
   esp_sleep_enable_timer_wakeup(ESCALATE_US);
-  Serial.println("Entering deep sleep");
+  Serial.println("Entering sleep");
   Serial.flush();
   esp_deep_sleep_start();
 }
