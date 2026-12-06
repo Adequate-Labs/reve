@@ -19,7 +19,7 @@ Arduino firmware for the Waveshare ESP32-S3-Touch-AMOLED-1.75 (466×466 round di
 | Playback, SD catalog/previews, core ownership, video conversion | [Video player](docs/video-player.md) |
 | Buttons, menu drawing, HTML mockups | [UI style and controls](docs/ui-style.md) — update alongside drawing changes; mockups follow this spec |
 | Settings, rotation dials, sensor module, remaining settings work | [Settings status and plan](docs/settings-plan.md) |
-| Sleep modes, AXP2101, battery life measurements | [Power](docs/power.md) |
+| Battery life, sleep behavior, charging | [Power](docs/power.md) |
 | Wi-Fi, USB provisioning, upload server/API, browser flasher | [Transfer](docs/transfer.md) |
 | Architectural changes | [Decision records](docs/adr/) — read relevant decisions and their status |
 | Project terminology | [Glossary](GLOSSARY.md) |
