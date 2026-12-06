@@ -357,11 +357,11 @@ void setupMotion() {
       SensorQMI8658::ACC_ODR_125Hz, SensorQMI8658::LPF_MODE_0) == 0
       && motion.enableAccelerometer();
   }
-  if (!motionReady) Serial.println("Motion setup failed - brightness buttons still available");
+  if (!motionReady) Serial.println("Motion setup failed - brightness adjustment unavailable");
 }
 
 void pollBrightnessMotion() {
-  static bool anchored = false;
+  static bool anchored = false, rotating = false;
   static float filteredX = 0, filteredY = 0, lastAngle = 0, position = 0;
   static uint32_t lastPoll = 0;
   if (!motionReady || screen != SETTINGS || !editingSens || selectedSetting != 0
@@ -384,7 +384,8 @@ void pollBrightnessMotion() {
   float angle = atan2f(filteredY, filteredX) * RAD_TO_DEG;
   if (!anchored) {
     lastAngle = angle;
-    position = setBright;
+    position = 5.5f;
+    rotating = false;
     anchored = true;
     return;
   }
@@ -392,9 +393,12 @@ void pollBrightnessMotion() {
   if (delta > 180) delta -= 360;
   if (delta < -180) delta += 360;
   lastAngle = angle;
-  position = constrain(position - delta / 20.0f, 1.0f, 10.0f);
-  if (fabsf(position - setBright) < 0.65f) return;
-  changeBrightness(lroundf(position));
+  position -= delta / 20.0f;
+  if (!rotating && fabsf(position - 5.5f) < 0.4f) return;
+  rotating = true;
+  float value = constrain(position, 1.0f, 10.0f);
+  if (fabsf(value - setBright) < 0.65f) return;
+  changeBrightness(lroundf(value));
   drawSettings();
 }
 
@@ -446,8 +450,7 @@ void buttonAction(int i, bool held) {
   } else if (screen == SETTINGS) {
     if (editingSens) {
       if (held) editingSens = false;
-      else if (selectedSetting == 0) changeBrightness(setBright + (i == 0 ? -1 : 1));
-      else setShakeSens = constrain(setShakeSens + (i == 0 ? -1 : 1), 1, 10);
+      else if (selectedSetting != 0) setShakeSens = constrain(setShakeSens + (i == 0 ? -1 : 1), 1, 10);
     } else if (editingOpt) {
       int n = OPT_COUNTS[selectedSetting];
       if (held) { if (i == 0) setSettingValue(selectedSetting, optSel); editingOpt = false; }
