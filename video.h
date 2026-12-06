@@ -1,0 +1,21 @@
+#pragma once
+
+#include <Arduino.h>
+#include <vector>
+
+class Arduino_GFX;
+
+struct VideoEntry {
+  String path;
+  uint16_t *preview;
+};
+
+void videoSetup(Arduino_GFX &display, void (*pollStartup)(), bool (*transferActive)());
+void videoPoll(bool active);
+const std::vector<VideoEntry> &videoEntries();
+int videoCurrent();
+bool videoCanSelect();
+bool videoSelect(int index);
+String videoJson();
+void videoUploaded(const String &path);
+void videoRemoved(const String &path);

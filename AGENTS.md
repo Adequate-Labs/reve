@@ -22,6 +22,8 @@ Handoff notes for the next agent working on this project.
 
 - After motion extraction (2026-12-05), a formatting-only sketch rebuild with the same explicit cache took 10.3 s (single sample), versus 10.6 s before. No meaningful additional timing gain established; SensorLib is now isolated for independent edits.
 
+- After video extraction (2026-12-05), two traced small sketch-edit rebuilds took 9.8 s and 10.3 s, reusing video/motion/transfer objects; unchanged build 7.0 s. An earlier edit build took 89.3 s and was not reproduced in those repeats; do not claim a further speedup from this split. Firmware: 1,171,836 bytes; globals: 101,204 bytes. Architecture check: routine ownership extraction, preserving ADRs 0001-0003 and the existing unacknowledged transfer pause; no replacement concurrency decision was introduced.
+
 ## Conventions / gotchas
 
 - **Sketch folder rule**: only `.ino`/`.h`/`.cpp` belonging to the sketch may live in `memory-ornament/` — the Arduino IDE validates every file there (this is why the Waveshare repo folder and the test videos should stay outside it).
@@ -46,9 +48,10 @@ Handoff notes for the next agent working on this project.
 
 ## Files
 
-- `memory-ornament.ino` — playback pipeline, video catalog/previews, menus, buttons, and settings editing/persistence. Networking and sensor tracking are separate.
+- `memory-ornament.ino` — display initialization, menus, buttons, settings editing/persistence, and module orchestration. Video, networking, and sensor tracking are separate.
+- `video.cpp` / `video.h` — SD discovery, catalog/previews, JPEG decoding, frame slots, worker task, and playback drawing. `videoSetup(*gfx, improvPoll, transferActive)` borrows the initialized display and two functions: startup polling and a side-effect-free transfer-state read (called on core 0). The sketch polls input before `videoPoll(screen == PLAYBACK)`, even after initialization failure. UI reads a borrowed catalog through `videoEntries()`, gets current selection through `videoCurrent()`, and requests switches through `videoSelect()`. Catalog callbacks connect directly to transfer. Do not expose slot state or split previews from the pipeline: they reuse its reader/decoder. Existing transfer pause behavior is preserved, not strengthened into an acknowledged SD handoff.
 - `motion.cpp` / `motion.h` — QMI8658 setup and rotation dial tracking; only this implementation includes SensorLib. Call `motionSetup()` after button setup initializes Wire. Call `motionPollDial(active, value)` every loop: inactive resets the rotation anchor; active polls at most every 40 ms, re-anchors on unsuitable orientation/acceleration, and updates the 1-10 value only when returning true. The sketch determines whether editing is active and applies previews/redraws; the module does not know about screens, buttons, display brightness, or Preferences.
-- `transfer.cpp` / `transfer.h` — Wi-Fi, Improv Serial, and HTTP uploads. `transferSetup` takes three catalog callbacks (list JSON, uploaded path, removed path). Poll Improv throughout startup/loop; poll transfer only on the Transfer screen. `transferPoll()` reports status changes; only the sketch draws the UI. Preserve the existing worker/SD ownership rules when changing these callbacks.
+- `transfer.cpp` / `transfer.h` — Wi-Fi, Improv Serial, and HTTP uploads. `transferSetup` takes three catalog callbacks (list JSON, uploaded path, removed path). Poll Improv throughout startup/loop; poll transfer only on the Transfer screen. `transferPoll()` reports status changes; only the sketch draws the menu UI. Preserve the existing worker/SD ownership rules when changing these callbacks.
 - `transfer_page.h` — embedded upload HTML/JavaScript, included only by `transfer.cpp` so page edits do not recompile the sketch.
 - `flasher/` — ESP Web Tools page (`index.html`, `manifest.json`, `build.ps1`; `firmware/` bins get committed). Run `flasher/build.ps1` to compile + stage; serve the dir over localhost or GitHub Pages to flash. The sketch implements Improv Serial, so the page's "Connect to Wi-Fi" button provisions and stores creds in `Preferences`.
 - `GLOSSARY.md` — canonical project terms (slot, pipeline, screens, top/bottom button, transfer mode, Improv)

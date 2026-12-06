@@ -1,6 +1,6 @@
 # Firmware Flashing and Video Upload — How It Works
 
-This document describes two features: the browser flasher in `flasher/` and the Wi-Fi video upload in `transfer.cpp`. The sketch keeps ownership of the video catalog and previews; `transfer.h` connects the upload module to it through three callbacks.
+This document describes two features: the browser flasher in `flasher/` and the Wi-Fi video upload in `transfer.cpp`. The video module in `video.cpp` keeps ownership of the catalog and previews; the sketch connects it to the upload module through three callbacks declared in `transfer.h`.
 
 ## The two parts
 

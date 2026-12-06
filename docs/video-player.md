@@ -1,6 +1,14 @@
 # Video Player — How It Works
 
-This document describes the software in `memory-ornament.ino`.
+This document describes the video module in `video.cpp` / `video.h`. The sketch in `memory-ornament.ino` owns the display and screen navigation, and calls the module to initialize playback and draw frames.
+
+## Module ownership
+
+- `video.cpp` owns SD discovery, the video catalog, preview pixels, the open playback file, JPEG decoders, both slots, and the worker task. These stay together because preview generation reuses the playback reader and decoder.
+- `videoSetup` borrows an already initialized display, a startup polling function (Improv), and a transfer-state function. The worker calls the transfer-state function on core 0; it must only read the current state, not draw or change it.
+- The UI borrows the catalog through `videoEntries()` and requests switches through `videoSelect()`. It must not free preview pixels or retain catalog-entry references across upload/deletion.
+- `videoPoll(active)` draws at most one frame on core 1, only when the Playback screen is active. Button and motion polling remain in the sketch and continue even if video initialization fails.
+- Transfer uses the module's existing list/upload/remove callbacks. The transfer-state function preserves the previous worker pause check; it is not an acknowledgement that an in-progress SD read has finished. The existing pause/handoff mechanism is unchanged by the file split.
 
 ## What the software does
 
