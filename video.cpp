@@ -19,7 +19,7 @@ static File video;
 static uint8_t *jpegBuf[2];      // one JPEG frame per slot
 static uint16_t *pixBuf[2];      // decoded RGB565 image per slot
 static uint16_t *lastBuf;        // most recently drawn frame (fade source)
-static uint16_t *blendBuf;       // scratch for crossfade output
+static uint16_t *blendBuf[2];    // double-buffered crossfade output
 static int lastW = 0, lastH = 0; // size of the frame in lastBuf
 static int imgW[2], imgH[2];     // decoded frame size per slot
 static volatile size_t jlen[2];
@@ -32,7 +32,9 @@ static volatile int requestedVideo = -1;
 static volatile bool slideshow = true;   // advance to next video at EOF
 static volatile bool fading = false;     // crossfade in progress
 static volatile bool fadeReady = false;  // new video's first frame decoded
-static int fadeStep = 0;                 // current blend step (core 1)
+static volatile int blendCount = 0;      // blended steps produced (core 0)
+static volatile int fadeStep = 0;        // blended steps drawn (core 1)
+#define FADE_STEPS 12
 static bool playbackReady = false;
 
 // --- chunked SD reader: fetch 16 KB at a time ---
@@ -147,6 +149,7 @@ static void beginTransition(int i) {
   video.seek(0);
   rdLen = rdPos = 0;
   state[0] = state[1] = ST_EMPTY;
+  blendCount = fadeStep = 0;
 }
 
 // --- core 0: fill free slots from SD, then decode slot 0 ---
@@ -177,6 +180,15 @@ static void workerTask(void *arg) {
     }
     if (state[0] == ST_JPEG) decodeSlot(0);   // this core owns slot 0
     if (fading && state[0] == ST_PIXEL) fadeReady = true;
+    // Pre-blend the next fade step while core 1 draws the current one; the
+    // double buffer stays at most one step ahead so core 1 never reads a
+    // buffer being written.
+    if (fading && fadeReady && blendCount < FADE_STEPS && blendCount - fadeStep < 2) {
+      int s = blendCount;
+      blendFrame(lastBuf, lastW, lastH, pixBuf[0], imgW[0], imgH[0],
+                 blendBuf[s & 1], (s + 1) * 32 / FADE_STEPS);
+      blendCount = s + 1;
+    }
     vTaskDelay(1);
   }
 }
@@ -257,9 +269,10 @@ void videoSetup(Arduino_GFX &display, void (*pollStartup)(), bool (*transferActi
     state[i] = ST_EMPTY;
   }
   lastBuf = (uint16_t *)heap_caps_malloc(PIXEL_CAP, MALLOC_CAP_SPIRAM);
-  blendBuf = (uint16_t *)heap_caps_malloc(PIXEL_CAP, MALLOC_CAP_SPIRAM);
+  blendBuf[0] = (uint16_t *)heap_caps_malloc(PIXEL_CAP, MALLOC_CAP_SPIRAM);
+  blendBuf[1] = (uint16_t *)heap_caps_malloc(PIXEL_CAP, MALLOC_CAP_SPIRAM);
   if (lastBuf) memset(lastBuf, 0, PIXEL_CAP);
-  if (!jpegBuf[0] || !jpegBuf[1] || !pixBuf[0] || !pixBuf[1] || !lastBuf || !blendBuf) {
+  if (!jpegBuf[0] || !jpegBuf[1] || !pixBuf[0] || !pixBuf[1] || !lastBuf || !blendBuf[0] || !blendBuf[1]) {
     Serial.println("Alloc failed - enable Tools > PSRAM > OPI PSRAM");
     return;
   }
@@ -285,21 +298,16 @@ void videoPoll(bool active) {
     return;
   }
   if (fading) {
-    // Crossfade: blend the last drawn frame into the new video's first
-    // decoded frame (slot 0), one step per call. No added delay — the
-    // blend plus draw (~60 ms) already paces each step.
-    if (!fadeReady || state[0] != ST_PIXEL) { delay(1); return; }
-    const int STEPS = 8;
-    fadeStep++;
-    blendFrame(lastBuf, lastW, lastH, pixBuf[0], imgW[0], imgH[0], blendBuf,
-               fadeStep * 32 / STEPS);
+    // Crossfade: draw the next blended step produced by core 0, paced only
+    // by the ~40 ms frame push.
+    if (blendCount <= fadeStep) { delay(1); return; }
     int x = max(0, (LCD_WIDTH - imgW[0]) / 2);
     int y = max(0, (LCD_HEIGHT - imgH[0]) / 2);
-    gfx->draw16bitRGBBitmap(x, y, blendBuf, imgW[0], imgH[0]);
-    if (fadeStep >= STEPS) {
+    gfx->draw16bitRGBBitmap(x, y, blendBuf[fadeStep & 1], imgW[0], imgH[0]);
+    fadeStep++;
+    if (fadeStep >= FADE_STEPS) {
       state[0] = ST_EMPTY;   // release the new video's first frame
       cur = 0;               // slot 0 gets the next frame
-      fadeStep = 0;
       fading = false;
     }
     return;

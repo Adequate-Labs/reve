@@ -18,9 +18,10 @@ This document describes the video module in `video.cpp` / `video.h`. The sketch 
   `videoSelect()` is performed by the worker, which resets both frame slots
   and the SD read buffer before acknowledging it.
 - Every switch (manual select and slideshow end-of-file advance) crossfades:
-  the worker fills only slot 0 while `fading`, and `videoPoll` blends the
-  most recently drawn frame (kept in `lastBuf` via pointer swap) into the
-  new video's first decoded frame over ~8 steps drawn to `blendBuf`.
+  the worker fills only slot 0 while `fading`, then pre-blends each step
+  into a double-buffered `blendBuf` on core 0 while `videoPoll` draws the
+  previous step — 12 steps from the last drawn frame (kept in `lastBuf`
+  via pointer swap) to the new video's first decoded frame.
 - Slot handoff uses `volatile` flags, not mutexes. Preserve the ownership
   protocol unless deliberately introducing real synchronization; see
   [ADR 0002](adr/0002-dual-core-slot-pipeline.md).
@@ -132,7 +133,8 @@ The setting is Tools, then PSRAM, then OPI PSRAM.
 | --- | --- | --- |
 | jpegBuf, two times | 512 KB each | Holds one encoded JPEG frame |
 | pixBuf, two times | about 435 KB each | Holds one decoded frame |
-| lastBuf, blendBuf | about 435 KB each | Crossfade source and output |
+| lastBuf | about 435 KB | Last drawn frame (crossfade source) |
+| blendBuf, two times | about 435 KB each | Double-buffered crossfade output |
 | rdbuf | 16 KB | Holds one piece of SD card data |
 
 ## Speed limits
