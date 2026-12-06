@@ -50,14 +50,13 @@ owns the flag.
   the next file, and refills the slot from there.
 - **Manual**: previous behavior — the file loops forever.
 - Picking a video on the VIDEOS screen does not change the mode.
-- **Not yet done**: fade/crossfade transition between videos (see below for
-  the earlier notes): the draw path is `gfx->draw16bitRGBBitmap` of a full
-  PSRAM frame. Cheap smooth option: crossfade ~8-15 frames by blending
-  `pixBuf` with the incoming video's first decoded frame into a third buffer
-  (`out = a*(1-t) + b*t` per pixel on RGB565 channels), drawn through the
-  `ui` canvas or straight to gfx. Fading to black and back is simpler but looks
-  more dated. Measure cost: a full-frame blend is ~217k pixels, feasible per
-  frame on one core but budget-check against the decode pipeline.
+- **Crossfade**: every switch (slideshow advance and manual select) blends
+  the last drawn frame into the new video's first decoded frame over ~14
+  draws paced ~20 ms apart. `videoPoll` keeps the last displayed frame by
+  swapping `pixBuf[cur]` with `lastBuf` after each draw (zero-copy); the
+  worker's `beginTransition()` resets the pipeline and, while `fading`, only
+  fills slot 0 — its first decoded frame is the blend target. A `blendBuf`
+  scratch buffer in PSRAM holds each blended frame.
 - Random playback order remains an open TODO; sequential was picked for
   predictability.
 

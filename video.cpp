@@ -18,6 +18,9 @@ static bool (*isTransferring)();
 static File video;
 static uint8_t *jpegBuf[2];      // one JPEG frame per slot
 static uint16_t *pixBuf[2];      // decoded RGB565 image per slot
+static uint16_t *lastBuf;        // most recently drawn frame (fade source)
+static uint16_t *blendBuf;       // scratch for crossfade output
+static int lastW = 0, lastH = 0; // size of the frame in lastBuf
 static int imgW[2], imgH[2];     // decoded frame size per slot
 static volatile size_t jlen[2];
 static volatile int state[2];    // ST_EMPTY / ST_JPEG / ST_PIXEL
@@ -27,6 +30,9 @@ static std::vector<VideoEntry> videos;
 static int playingVideo = 0, cur = 0;
 static volatile int requestedVideo = -1;
 static volatile bool slideshow = true;   // advance to next video at EOF
+static volatile bool fading = false;     // crossfade in progress
+static volatile bool fadeReady = false;  // new video's first frame decoded
+static int fadeStep = 0;                 // current blend step (core 1)
 static bool playbackReady = false;
 
 // --- chunked SD reader: fetch 16 KB at a time ---
@@ -98,6 +104,46 @@ static void decodeSlot(int i) {
   state[i] = decoded ? ST_PIXEL : ST_EMPTY;
 }
 
+// Blend two RGB565 frames into dst: t = 0 (all a) .. 256 (all b).
+// Output has b's dimensions; where a has no pixel the source is black.
+static void blendFrame(const uint16_t *a, int aw, int ah,
+                       const uint16_t *b, int bw, int bh,
+                       uint16_t *dst, int t) {
+  int inv = 256 - t;
+  for (int y = 0; y < bh; y++) {
+    for (int x = 0; x < bw; x++) {
+      uint16_t bb = b[y * bw + x];
+      uint16_t aa = (x < aw && y < ah) ? a[y * aw + x] : 0;
+      int r = (((aa >> 11 & 31) * inv) + ((bb >> 11 & 31) * t)) >> 8;
+      int g = (((aa >> 5 & 63) * inv) + ((bb >> 5 & 63) * t)) >> 8;
+      int bl = (((aa & 31) * inv) + ((bb & 31) * t)) >> 8;
+      dst[y * bw + x] = (r << 11) | (g << 5) | bl;
+    }
+  }
+}
+
+// Switch playback to videos[i]: open the file and restart the slot pipeline.
+// Sets `fading` so the worker only fills slot 0; its first decoded frame
+// becomes the target of the crossfade driven by videoPoll(). On failure the
+// current file keeps looping.
+static void beginTransition(int i) {
+  fading = true;
+  fadeReady = false;
+  File next = SD_MMC.open(videos[i].path);
+  if (next) {
+    video.close();
+    video = next;
+    playingVideo = i;
+    Serial.println("Playing: " + String(video.name()));
+  } else {
+    Serial.println("Could not open video");
+    fading = false;
+  }
+  video.seek(0);
+  rdLen = rdPos = 0;
+  state[0] = state[1] = ST_EMPTY;
+}
+
 // --- core 0: fill free slots from SD, then decode slot 0 ---
 static void workerTask(void *arg) {
   int idx = 0;
@@ -107,38 +153,25 @@ static void workerTask(void *arg) {
       continue;
     }
     if (requestedVideo >= 0) {
-      File next = SD_MMC.open(videos[requestedVideo].path);
-      if (next) {
-        video.close();
-        video = next;
-        playingVideo = requestedVideo;
-      } else Serial.println("Could not open selected video");
-      video.seek(0);
-      rdLen = rdPos = 0;
-      state[0] = state[1] = ST_EMPTY;
-      idx = 0;
+      int sel = requestedVideo;
       requestedVideo = -1;
+      beginTransition(sel);
+      idx = 0;
     }
-    if (state[idx] == ST_EMPTY) {
+    if (state[idx] == ST_EMPTY && (!fading || idx == 0)) {
       bool hitEof = false;
       jlen[idx] = nextFrame(jpegBuf[idx], &hitEof);
       if (hitEof && slideshow && videos.size() > 1) {
-        // Slideshow: drop the wrapped frame and move to the next video.
-        playingVideo = (playingVideo + 1) % videos.size();
-        File next = SD_MMC.open(videos[playingVideo].path);
-        if (next) {
-          video.close();
-          video = next;
-          Serial.println("Playing: " + String(video.name()));
-        } else Serial.println("Could not open next video");
-        video.seek(0);
-        rdLen = rdPos = 0;
-        continue;   // leave slot empty; refill from the new file
+        // Slideshow: drop the wrapped frame and fade to the next video.
+        beginTransition((playingVideo + 1) % videos.size());
+        idx = 0;
+        continue;
       }
       state[idx] = ST_JPEG;
-      idx ^= 1;
+      if (!fading) idx ^= 1;
     }
     if (state[0] == ST_JPEG) decodeSlot(0);   // this core owns slot 0
+    if (fading && state[0] == ST_PIXEL) fadeReady = true;
     vTaskDelay(1);
   }
 }
@@ -218,7 +251,10 @@ void videoSetup(Arduino_GFX &display, void (*pollStartup)(), bool (*transferActi
     pixBuf[i] = (uint16_t *)heap_caps_malloc(PIXEL_CAP, MALLOC_CAP_SPIRAM);
     state[i] = ST_EMPTY;
   }
-  if (!jpegBuf[0] || !jpegBuf[1] || !pixBuf[0] || !pixBuf[1]) {
+  lastBuf = (uint16_t *)heap_caps_malloc(PIXEL_CAP, MALLOC_CAP_SPIRAM);
+  blendBuf = (uint16_t *)heap_caps_malloc(PIXEL_CAP, MALLOC_CAP_SPIRAM);
+  if (lastBuf) memset(lastBuf, 0, PIXEL_CAP);
+  if (!jpegBuf[0] || !jpegBuf[1] || !pixBuf[0] || !pixBuf[1] || !lastBuf || !blendBuf) {
     Serial.println("Alloc failed - enable Tools > PSRAM > OPI PSRAM");
     return;
   }
@@ -243,6 +279,26 @@ void videoPoll(bool active) {
     delay(1);
     return;
   }
+  if (fading) {
+    // Crossfade: blend the last drawn frame into the new video's first
+    // decoded frame (slot 0), one step per call, ~20 ms apart.
+    if (!fadeReady || state[0] != ST_PIXEL) { delay(1); return; }
+    const int STEPS = 14;
+    fadeStep++;
+    blendFrame(lastBuf, lastW, lastH, pixBuf[0], imgW[0], imgH[0], blendBuf,
+               fadeStep * 256 / STEPS);
+    int x = max(0, (LCD_WIDTH - imgW[0]) / 2);
+    int y = max(0, (LCD_HEIGHT - imgH[0]) / 2);
+    gfx->draw16bitRGBBitmap(x, y, blendBuf, imgW[0], imgH[0]);
+    if (fadeStep >= STEPS) {
+      state[0] = ST_EMPTY;   // release the new video's first frame
+      cur = 0;               // slot 0 gets the next frame
+      fadeStep = 0;
+      fading = false;
+    }
+    delay(20);
+    return;
+  }
   uint32_t t0 = millis();
 
   if (state[cur] == ST_EMPTY) { delay(1); return; } // wait for reader
@@ -259,6 +315,14 @@ void videoPoll(bool active) {
   if (y < 0) y = 0;
   gfx->draw16bitRGBBitmap(x, y, pixBuf[cur], imgW[cur], imgH[cur]);
   uint32_t t2 = millis();
+
+  // Keep the displayed frame as the fade source for the next transition:
+  // swap buffers instead of copying.
+  uint16_t *tmp = lastBuf;
+  lastBuf = pixBuf[cur];
+  pixBuf[cur] = tmp;
+  lastW = imgW[cur];
+  lastH = imgH[cur];
 
   state[cur] = ST_EMPTY;   // consumed; reader may refill
   cur ^= 1;
