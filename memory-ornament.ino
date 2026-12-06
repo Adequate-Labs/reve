@@ -292,7 +292,7 @@ const int SETTINGS_VIS = 5;   // rows on screen; the list scrolls past that
 // would follow device rotation (mockup: taps nudge it).
 void drawValueDial(const char *label, int val) {
   ui->fillScreen(COL_BG);
-  const int CX = 233, CY = 233, R = 158;
+  const int CX = 233, CY = 233, R = 150;
   float lit = 135 + 270.0f * (val - 1) / 9;
   for (float a = 135; a <= 405; a += 0.6f) {
     float rad = a * DEG_TO_RAD;
@@ -392,7 +392,7 @@ void pollBrightnessMotion() {
   if (delta > 180) delta -= 360;
   if (delta < -180) delta += 360;
   lastAngle = angle;
-  position = constrain(position + delta / 30.0f, 1.0f, 10.0f);
+  position = constrain(position - delta / 30.0f, 1.0f, 10.0f);
   if (fabsf(position - setBright) < 0.65f) return;
   changeBrightness(lroundf(position));
   drawSettings();
