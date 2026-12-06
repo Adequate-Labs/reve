@@ -96,13 +96,12 @@ Deep sleep also arms `esp_sleep_enable_timer_wakeup` for 3 days
 
 - Verify on hardware which AXP2101 rails stay on in deep sleep — the QMI8658
   needs to remain powered for wake-on-motion.
-- Measure deep-sleep current on the battery leads (a USB meter only sees
-  VBUS input and cannot resolve µA).
 - Escalation delay is a fixed 3-day constant; could become a setting later.
-- Estimated board draw: deep sleep ~0.5–1 mA with the QMI8658 kept powered for
-  shake-to-wake (~45–90 days on 1100 mAh); full shutdown ~50 µA (battery
-  self-discharge dominates). Measured on USB: video ~0.40 W, menu ~0.25 W,
-  off ≤6 mW (meter floor) → ~9 h playback on 1100 mAh.
+- Measured on USB power meter: video 82 mA, menu ~50 mA, deep sleep 4.3 mA,
+  full shutdown 1.2 mA (meter floor) → ~13 h playback, ~10.5 days deep
+  sleep, ~38 days off on 1100 mAh. See [power.md](power.md). Optional
+  improvement: disabling unused AXP2101 rails before sleeping could cut the
+  4.3 mA deep-sleep draw (MCU alone is ~10 µA; the rest is peripheral rails).
 
 ## 2. Shake to wake (default on)
 

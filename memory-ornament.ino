@@ -6,6 +6,7 @@
 #include <Preferences.h>
 #include "motion.h"
 #include "power.h"
+#include <esp_sleep.h>
 #include <math.h>
 #include "FreeSansBold10pt7b.h"
 #include "pin_config.h"
@@ -482,6 +483,7 @@ bool transferActive() {
 void setup() {
   Serial.begin(115200);
   powerCheckEscalation();   // timer wake -> full power off, never returns
+  Serial.printf("Wake cause: %d\n", esp_sleep_get_wakeup_cause());
   uint32_t bootWait = millis() + 2000;
   while (millis() < bootWait) {   // catch Improv probes sent right after flashing
     improvPoll();
