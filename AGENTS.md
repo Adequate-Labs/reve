@@ -36,6 +36,14 @@ Handoff notes for the next agent working on this project.
 - Shake sensitivity shares the brightness dial controls (start at 5, rotation-only, top hold saves, bottom hold cancels) and persists as an integer at `settings/shakeSens`, default 5, range 1-10. Its preview never changes display brightness. Shake detection/threshold behavior is not implemented yet.
 - Commit work in logical chunks as you go (not retroactively) using conventional commit prefixes (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`).
 
+## Architecture decision workflow
+
+- Record significant architectural decisions (hard-to-reverse or surprising choices) in `docs/adr/` when agreed, including during planning; do not wait for implementation.
+- Exploring options does not require an accepted ADR. If documenting an unsettled choice helps, mark it Proposed; mark it Accepted only when agreed. Recording a planning decision does not authorize implementation.
+- Follow the existing ADR numbering and format. Include the context, decision, alternatives considered, and consequences/trade-offs. Do not invent rationale when backfilling older decisions; distinguish verified reasoning from assumptions.
+- If an accepted decision changes, add a new ADR that supersedes it and link the records, preserving the original reasoning.
+- Before declaring planning or implementation complete, check whether it introduced or superseded a significant architectural decision and ensure the relevant ADR is recorded. This is a completion check, not a prerequisite for exploring or making new decisions; routine fixes and small changes do not need an ADR.
+
 ## Files
 
 - `memory-ornament.ino` — playback pipeline, video catalog/previews, menus, buttons, and settings editing/persistence. Networking and sensor tracking are separate.
