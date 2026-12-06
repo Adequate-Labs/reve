@@ -44,6 +44,7 @@ static int selected = 0;
 // Mocked settings values - UI only, no behavior wired up yet
 static int selectedSetting = 0;
 static int setBright = 8;      // 1..10
+static int editBright = 5;
 static int setPlayback = 0;    // 0 Slideshow, 1 Manual
 static int setSleep = 1;       // index into SLEEP_OPTS (default 30 min)
 static int setShakeWake = 1;   // 0 Off, 1 On
@@ -73,21 +74,24 @@ static Button buttons[2];
 static SensorQMI8658 motion;
 static bool motionReady = false;
 
-void applyBrightness() {
-  gfx->setBrightness(map(setBright, 1, 10, 0, 255));
+void applyBrightness(int value) {
+  gfx->setBrightness(map(value, 1, 10, 0, 255));
 }
 
-void changeBrightness(int value) {
-  value = constrain(value, 1, 10);
-  if (value == setBright) return;
-  setBright = value;
-  applyBrightness();
+void previewBrightness(int value) {
+  editBright = constrain(value, 1, 10);
+  applyBrightness(editBright);
+}
+
+void saveBrightness() {
+  if (editBright == setBright) return;
   Preferences settings;
   if (!settings.begin("settings", false)) {
     Serial.println("Could not open settings for saving");
     return;
   }
-  if (!settings.putInt("brightness", setBright)) Serial.println("Could not save brightness");
+  if (settings.putInt("brightness", editBright)) setBright = editBright;
+  else Serial.println("Could not save brightness");
   settings.end();
 }
 
@@ -318,7 +322,7 @@ void drawSettings() {
   const char *labels[] = {"Brightness", "Playback", "Auto sleep", "Shake to wake", "Shake to play", "Shake sensitivity"};
   const char *values[] = {"", setPlayback ? "Manual" : "Slideshow", SLEEP_OPTS[setSleep],
                           setShakeWake ? "On" : "Off", SHAKE_OPTS[setShakeVideo], ""};
-  const int sliderVal[] = {setBright, 0, 0, 0, 0, setShakeSens};
+  const int sliderVal[] = {editingSens && selectedSetting == 0 ? editBright : setBright, 0, 0, 0, 0, setShakeSens};
   const bool isSlider[] = {true, false, false, false, false, true};
   if (editingSens) { drawValueDial(labels[selectedSetting], sliderVal[selectedSetting]); return; }
   if (editingOpt) { drawOptionMenu(labels[selectedSetting], OPT_LISTS[selectedSetting], OPT_COUNTS[selectedSetting], optSel); return; }
@@ -361,7 +365,7 @@ void setupMotion() {
 }
 
 void pollBrightnessMotion() {
-  static bool anchored = false, rotating = false;
+  static bool anchored = false;
   static float filteredX = 0, filteredY = 0, lastAngle = 0, position = 0;
   static uint32_t lastPoll = 0;
   if (!motionReady || screen != SETTINGS || !editingSens || selectedSetting != 0
@@ -384,8 +388,7 @@ void pollBrightnessMotion() {
   float angle = atan2f(filteredY, filteredX) * RAD_TO_DEG;
   if (!anchored) {
     lastAngle = angle;
-    position = 5.5f;
-    rotating = false;
+    position = editBright;
     anchored = true;
     return;
   }
@@ -394,11 +397,9 @@ void pollBrightnessMotion() {
   if (delta < -180) delta += 360;
   lastAngle = angle;
   position -= delta / 20.0f;
-  if (!rotating && fabsf(position - 5.5f) < 0.4f) return;
-  rotating = true;
   float value = constrain(position, 1.0f, 10.0f);
-  if (fabsf(value - setBright) < 0.65f) return;
-  changeBrightness(lroundf(value));
+  if (fabsf(value - editBright) < 0.65f) return;
+  previewBrightness(lroundf(value));
   drawSettings();
 }
 
@@ -449,15 +450,22 @@ void buttonAction(int i, bool held) {
     } else selected = (selected + (i == 0 ? -1 : 1) + 3) % 3;
   } else if (screen == SETTINGS) {
     if (editingSens) {
-      if (held) editingSens = false;
-      else if (selectedSetting != 0) setShakeSens = constrain(setShakeSens + (i == 0 ? -1 : 1), 1, 10);
+      if (held) {
+        if (selectedSetting == 0) {
+          if (i == 0) saveBrightness();
+          applyBrightness(setBright);
+        }
+        editingSens = false;
+      } else if (selectedSetting != 0) setShakeSens = constrain(setShakeSens + (i == 0 ? -1 : 1), 1, 10);
     } else if (editingOpt) {
       int n = OPT_COUNTS[selectedSetting];
       if (held) { if (i == 0) setSettingValue(selectedSetting, optSel); editingOpt = false; }
       else optSel = (optSel + (i == 0 ? -1 : 1) + n) % n;
     } else if (held) {
-      if (selectedSetting == 0 || selectedSetting == 5) editingSens = true;
-      else { editingOpt = true; optSel = settingValue(selectedSetting); }
+      if (selectedSetting == 0 || selectedSetting == 5) {
+        editingSens = true;
+        if (selectedSetting == 0) previewBrightness(5);
+      } else { editingOpt = true; optSel = settingValue(selectedSetting); }
     } else selectedSetting = (selectedSetting + (i == 0 ? -1 : 1) + NUM_SETTINGS) % NUM_SETTINGS;
   } else if (screen == VIDEOS && !videos.empty()) {
     if (held) {
@@ -929,7 +937,7 @@ void setup() {
     settings.end();
   }
   gfx->begin();
-  applyBrightness();
+  applyBrightness(setBright);
   gfx->fillScreen(RGB565_BLACK);
   ui = new Arduino_Canvas(LCD_WIDTH, LCD_HEIGHT, gfx);
   if (!ui->begin(GFX_SKIP_OUTPUT_BEGIN)) Serial.println("Canvas alloc failed");
