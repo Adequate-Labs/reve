@@ -392,7 +392,7 @@ void pollBrightnessMotion() {
   if (delta > 180) delta -= 360;
   if (delta < -180) delta += 360;
   lastAngle = angle;
-  position = constrain(position - delta / 30.0f, 1.0f, 10.0f);
+  position = constrain(position - delta / 20.0f, 1.0f, 10.0f);
   if (fabsf(position - setBright) < 0.65f) return;
   changeBrightness(lroundf(position));
   drawSettings();
