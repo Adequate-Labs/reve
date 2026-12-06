@@ -9,19 +9,12 @@ The sketch owns settings screens, previews, and persistence in `Preferences`
   at startup and previewed live while editing; cancel restores saved brightness.
 - Shake sensitivity uses `settings/shakeSens`, range 1-10, default 5. Its preview
   never changes brightness. Shake detection and threshold mapping are not yet implemented.
-- Both dials open with a temporary value of **5**, not the saved value. Rotation
-  edits only the preview; hold top to save, hold bottom to cancel.
-- Rotate in the display plane, clockwise to increase, one level per 20 degrees.
-  Hold roughly upright: flat orientation or strong acceleration pauses adjustment
-  and re-anchors at the current preview value. Adjustment is accelerometer-only;
-  button holds still exit the dial.
+- Both dials open at the saved value. Taps nudge the preview (top -1, bottom
+  +1); hold top to save, hold bottom to cancel.
 
-`motion.cpp` / `motion.h` own QMI8658 setup and rotation tracking; only the
-implementation includes SensorLib. Call `motionSetup()` after button setup has
-initialized `Wire`. Call `motionPollDial(active, value)` every loop: inactive
-resets the anchor; active polls at most every 40 ms and returns true when it
-changes the 1-10 value. The module knows nothing about screens, buttons,
-brightness, or Preferences; the sketch applies previews and redraws.
+`motion.cpp` / `motion.h` own QMI8658 setup; only the implementation includes
+SensorLib. Call `motionSetup()` after button setup has initialized `Wire`. The
+module knows nothing about screens, buttons, brightness, or Preferences.
 
 ## Remaining work
 
@@ -130,7 +123,7 @@ to INT2, then enable ext1 wake on GPIO21.
   (`millis() < ~3s` after boot, and never outside PLAYBACK), per requirement
   that wake-shakes must not switch videos.
 
-## 4. Shake sensitivity threshold (dial already implemented)
+## 4. Shake sensitivity threshold (slider already implemented)
 
 - Map the saved 1-10 value to the shake-detection threshold from feature 3 (e.g.
   higher value = lower g-threshold). Pick the mapping empirically on hardware;

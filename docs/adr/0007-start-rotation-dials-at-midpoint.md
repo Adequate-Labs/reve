@@ -1,6 +1,6 @@
 # Start rotation-based settings dials near the middle of their range
 
-Accepted; recorded retrospectively on 2026-12-06. Rationale confirmed by the user on that date.
+Superseded by [0013](0013-adjust-slider-settings-with-buttons.md) — rotation-based adjustment was removed entirely, so the midpoint starting value no longer applies; dials now open at the saved value.
 
 Brightness and shake-sensitivity dials open with a temporary preview value of 5 on their 1–10 range, rather than the saved value. Starting at a saved value near one extreme would require an uncomfortable amount of rotation to reach the other extreme; starting near the middle limits the rotation needed in either direction.
 

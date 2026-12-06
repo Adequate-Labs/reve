@@ -268,8 +268,7 @@ const int NUM_SETTINGS = 6;
 const int SETTINGS_VIS = 5;   // rows on screen; the list scrolls past that
 
 // Radial dial submenu for slider settings, drawn in the same filled-dot style
-// as the hold bars. Hold top on a slider row opens it; on-device the value
-// would follow device rotation (mockup: taps nudge it).
+// as the hold bars. Hold top on a slider row opens it; taps nudge the value.
 void drawValueDial(const char *label, int val) {
   ui->fillScreen(COL_BG);
   const int CX = 233, CY = 233, R = 150;
@@ -289,7 +288,6 @@ void drawValueDial(const char *label, int val) {
   String num(val);
   menuText(num.c_str(), 216, 2, COL_TEXT);
   menuText(label, 272, 1, COL_MUTED);
-  menuText("Rotate device", 336, 1, COL_MUTED);
   drawMenuControls();
   ui->flush();
 }
@@ -329,15 +327,6 @@ void drawSettings() {
   }
   drawMenuControls();
   ui->flush();
-}
-
-void pollDialMotion() {
-  bool active = screen == SETTINGS && editingSens
-    && !buttons[0].raw && !buttons[1].raw;
-  int value = editValue;
-  if (!motionPollDial(active, value)) return;
-  previewDialValue(value);
-  drawSettings();
 }
 
 void drawMenu() {
@@ -392,7 +381,7 @@ void buttonAction(int i, bool held) {
         if (i == 0) saveDialValue();
         if (selectedSetting == 0) applyBrightness(setBright);
         editingSens = false;
-      }
+      } else previewDialValue(editValue + (i == 0 ? -1 : 1));
     } else if (editingOpt) {
       int n = OPT_COUNTS[selectedSetting];
       if (held) {
@@ -415,7 +404,7 @@ void buttonAction(int i, bool held) {
     } else if (held) {
       if (selectedSetting == 0 || selectedSetting == 5) {
         editingSens = true;
-        previewDialValue(5);
+        previewDialValue(selectedSetting == 0 ? setBright : setShakeSens);
       } else { editingOpt = true; optSel = settingValue(selectedSetting); }
     } else selectedSetting = (selectedSetting + (i == 0 ? -1 : 1) + NUM_SETTINGS) % NUM_SETTINGS;
   } else if (screen == VIDEOS && !videos.empty()) {
@@ -512,7 +501,6 @@ void setup() {
 
 void loop() {
   pollButtons();
-  pollDialMotion();
   improvPoll();
   if (screen == TRANSFER) {
     lastActivityMs = millis();          // don't sleep mid-upload
