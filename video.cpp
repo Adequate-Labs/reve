@@ -104,21 +104,26 @@ static void decodeSlot(int i) {
   state[i] = decoded ? ST_PIXEL : ST_EMPTY;
 }
 
-// Blend two RGB565 frames into dst: t = 0 (all a) .. 256 (all b).
-// Output has b's dimensions; where a has no pixel the source is black.
+// Blend two RGB565 frames into dst: t = 0 (all a) .. 32 (all b).
+// Output has b's dimensions; where a has no pixel the output is b.
+// Red and blue channels are blended together in one multiply (their masks
+// don't overlap); green uses its own. Rows/columns past a's bounds copy b.
 static void blendFrame(const uint16_t *a, int aw, int ah,
                        const uint16_t *b, int bw, int bh,
                        uint16_t *dst, int t) {
-  int inv = 256 - t;
+  uint32_t inv = 32 - t;
+  int w = min(aw, bw), h = min(ah, bh);
   for (int y = 0; y < bh; y++) {
-    for (int x = 0; x < bw; x++) {
-      uint16_t bb = b[y * bw + x];
-      uint16_t aa = (x < aw && y < ah) ? a[y * aw + x] : 0;
-      int r = (((aa >> 11 & 31) * inv) + ((bb >> 11 & 31) * t)) >> 8;
-      int g = (((aa >> 5 & 63) * inv) + ((bb >> 5 & 63) * t)) >> 8;
-      int bl = (((aa & 31) * inv) + ((bb & 31) * t)) >> 8;
-      dst[y * bw + x] = (r << 11) | (g << 5) | bl;
+    const uint16_t *arow = a + y * aw, *brow = b + y * bw;
+    uint16_t *drow = dst + y * bw;
+    if (y >= h) { memcpy(drow, brow, bw * 2); continue; }
+    for (int x = 0; x < w; x++) {
+      uint32_t aa = arow[x], bb = brow[x];
+      uint32_t rb = ((aa & 0xF81F) * inv + (bb & 0xF81F) * t + 16) >> 5;
+      uint32_t g = ((aa & 0x07E0) * inv + (bb & 0x07E0) * t + 16) >> 5;
+      drow[x] = (rb & 0xF81F) | (g & 0x07E0);
     }
+    memcpy(drow + w, brow + w, (bw - w) * 2);
   }
 }
 
@@ -281,12 +286,13 @@ void videoPoll(bool active) {
   }
   if (fading) {
     // Crossfade: blend the last drawn frame into the new video's first
-    // decoded frame (slot 0), one step per call, ~20 ms apart.
+    // decoded frame (slot 0), one step per call. No added delay — the
+    // blend plus draw (~60 ms) already paces each step.
     if (!fadeReady || state[0] != ST_PIXEL) { delay(1); return; }
-    const int STEPS = 14;
+    const int STEPS = 8;
     fadeStep++;
     blendFrame(lastBuf, lastW, lastH, pixBuf[0], imgW[0], imgH[0], blendBuf,
-               fadeStep * 256 / STEPS);
+               fadeStep * 32 / STEPS);
     int x = max(0, (LCD_WIDTH - imgW[0]) / 2);
     int y = max(0, (LCD_HEIGHT - imgH[0]) / 2);
     gfx->draw16bitRGBBitmap(x, y, blendBuf, imgW[0], imgH[0]);
@@ -296,7 +302,6 @@ void videoPoll(bool active) {
       fadeStep = 0;
       fading = false;
     }
-    delay(20);
     return;
   }
   uint32_t t0 = millis();

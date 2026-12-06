@@ -51,8 +51,10 @@ owns the flag.
 - **Manual**: previous behavior — the file loops forever.
 - Picking a video on the VIDEOS screen does not change the mode.
 - **Crossfade**: every switch (slideshow advance and manual select) blends
-  the last drawn frame into the new video's first decoded frame over ~14
-  draws paced ~20 ms apart. `videoPoll` keeps the last displayed frame by
+  the last drawn frame into the new video's first decoded frame over 8
+  draws, each paced by the blend+draw cost itself (~60 ms/step). The blend
+  uses packed RGB565 math (red+blue share one multiply). `videoPoll` keeps
+  the last displayed frame by
   swapping `pixBuf[cur]` with `lastBuf` after each draw (zero-copy); the
   worker's `beginTransition()` resets the pipeline and, while `fading`, only
   fills slot 0 — its first decoded frame is the blend target. A `blendBuf`

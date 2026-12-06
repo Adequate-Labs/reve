@@ -20,7 +20,7 @@ This document describes the video module in `video.cpp` / `video.h`. The sketch 
 - Every switch (manual select and slideshow end-of-file advance) crossfades:
   the worker fills only slot 0 while `fading`, and `videoPoll` blends the
   most recently drawn frame (kept in `lastBuf` via pointer swap) into the
-  new video's first decoded frame over ~14 steps drawn to `blendBuf`.
+  new video's first decoded frame over ~8 steps drawn to `blendBuf`.
 - Slot handoff uses `volatile` flags, not mutexes. Preserve the ownership
   protocol unless deliberately introducing real synchronization; see
   [ADR 0002](adr/0002-dual-core-slot-pipeline.md).
