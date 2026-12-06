@@ -40,6 +40,17 @@ static volatile Screen screen = PLAYBACK;
 static String transferStatus;
 void transferInit();
 static int selected = 0;
+// Mocked settings values - UI only, no behavior wired up yet
+static int selectedSetting = 0;
+static int setBright = 8;      // 1..10
+static int setPlayback = 0;    // 0 Slideshow, 1 Manual
+static int setSleep = 1;       // index into SLEEP_OPTS (default 30 min)
+static int setShakeWake = 1;   // 0 Off, 1 On
+static int setShakeVideo = 0;  // 0 Random, 1 Next, 2 Off
+static int setShakeSens = 5;   // 1..10
+static bool editingSens = false;
+static bool editingOpt = false;   // enum submenu open
+static int optSel = 0;            // cursor inside enum submenu
 static const int PREVIEW_SIZE = 80;
 struct VideoEntry {
   String path;
@@ -98,6 +109,29 @@ void menuText(const char *text, int cy, int size, uint16_t color) {
   ui->print(text);
 }
 
+// Left/right-aligned variants of menuText: x is the edge the text hugs.
+void leftText(const char *text, int x, int cy, int size, uint16_t color) {
+  int16_t x1, y1;
+  uint16_t w, h;
+  ui->setFont(&FreeSansBold10pt7b);
+  ui->setTextSize(size);
+  ui->getTextBounds(text, 0, 0, &x1, &y1, &w, &h);
+  ui->setTextColor(color);
+  ui->setCursor(x - x1, cy - y1 - h / 2);
+  ui->print(text);
+}
+
+void rightText(const char *text, int rx, int cy, int size, uint16_t color) {
+  int16_t x1, y1;
+  uint16_t w, h;
+  ui->setFont(&FreeSansBold10pt7b);
+  ui->setTextSize(size);
+  ui->getTextBounds(text, 0, 0, &x1, &y1, &w, &h);
+  ui->setTextColor(color);
+  ui->setCursor(rx - x1 - w, cy - y1 - h / 2);
+  ui->print(text);
+}
+
 // soft, light palette
 #define COL_BG     0xE75C  // off-white
 #define COL_CARD   0xFFFF  // white
@@ -106,7 +140,7 @@ void menuText(const char *text, int cy, int size, uint16_t color) {
 #define COL_MUTED  0x8C51  // light gray
 
 bool hasHoldAction(int i) {
-  return screen != PLAYBACK && (i == 1 || screen == MENU ||
+  return screen != PLAYBACK && (i == 1 || screen == MENU || screen == SETTINGS ||
     (screen == VIDEOS && !videos.empty() && playbackReady && requestedVideo < 0));
 }
 
@@ -191,11 +225,117 @@ void drawVideos() {
   ui->flush();
 }
 
+const char *SLEEP_OPTS[] = {"5 min", "30 min", "1 hour", "1 day", "Never"};
+const char *SHAKE_OPTS[] = {"Random", "Next", "Off"};
+const char *PLAY_OPTS[] = {"Slideshow", "Manual"};
+const char *WAKE_OPTS[] = {"Off", "On"};
+const char **OPT_LISTS[] = {NULL, PLAY_OPTS, SLEEP_OPTS, WAKE_OPTS, SHAKE_OPTS, NULL};
+const int OPT_COUNTS[] = {0, 2, 5, 2, 3, 0};
+
+int settingValue(int i) {
+  switch (i) {
+    case 1: return setPlayback;
+    case 2: return setSleep;
+    case 3: return setShakeWake;
+    default: return setShakeVideo;
+  }
+}
+void setSettingValue(int i, int v) {
+  switch (i) {
+    case 1: setPlayback = v; break;
+    case 2: setSleep = v; break;
+    case 3: setShakeWake = v; break;
+    default: setShakeVideo = v;
+  }
+}
+
+// Vertical option list opened by holding top on an enum row.
+void drawOptionMenu(const char *label, const char *opts[], int n, int sel) {
+  ui->fillScreen(COL_BG);
+  menuText(label, 80, 2, COL_MUTED);
+  int step = n > 4 ? 56 : 64, h = n > 4 ? 48 : 56;
+  int y0 = max(140, 233 - (n * step - 8) / 2);
+  for (int i = 0; i < n; i++) {
+    int y = y0 + i * step;
+    ui->fillRoundRect(113, y, 240, h, h / 2, sel == i ? COL_ACCENT : COL_CARD);
+    menuText(opts[i], y + h / 2, 1, COL_TEXT);
+  }
+  drawMenuControls();
+  ui->flush();
+}
+const int NUM_SETTINGS = 6;
+const int SETTINGS_VIS = 5;   // rows on screen; the list scrolls past that
+
+// Radial dial submenu for slider settings, drawn in the same filled-dot style
+// as the hold bars. Hold top on a slider row opens it; on-device the value
+// would follow device rotation (mockup: taps nudge it).
+void drawValueDial(const char *label, int val) {
+  ui->fillScreen(COL_BG);
+  const int CX = 233, CY = 233, R = 158;
+  float lit = 135 + 270.0f * (val - 1) / 9;
+  for (float a = 135; a <= 405; a += 0.6f) {
+    float rad = a * DEG_TO_RAD;
+    ui->fillCircle(lroundf(CX + R * cosf(rad)), lroundf(CY + R * sinf(rad)), 3,
+                   a <= lit ? 0x4C8E : 0xCEB9);
+  }
+  for (int i = 0; i < 10; i++) {           // tick marks inside the track
+    float rad = (135 + i * 30) * DEG_TO_RAD;
+    for (int t = 0; t <= 8; t++)
+      ui->drawPixel(lroundf(CX + (R - 16 - t) * cosf(rad)),
+                    lroundf(CY + (R - 16 - t) * sinf(rad)),
+                    i < val ? 0x4C8E : 0xCEB9);
+  }
+  String num(val);
+  menuText(num.c_str(), 216, 2, COL_TEXT);
+  menuText(label, 272, 1, COL_MUTED);
+  menuText("Rotate device", 336, 1, COL_MUTED);
+  drawMenuControls();
+  ui->flush();
+}
+
+void drawSettings() {
+  const char *labels[] = {"Brightness", "Playback", "Auto sleep", "Shake to wake", "Shake to play", "Shake sensitivity"};
+  const char *values[] = {"", setPlayback ? "Manual" : "Slideshow", SLEEP_OPTS[setSleep],
+                          setShakeWake ? "On" : "Off", SHAKE_OPTS[setShakeVideo], ""};
+  const int sliderVal[] = {setBright, 0, 0, 0, 0, setShakeSens};
+  const bool isSlider[] = {true, false, false, false, false, true};
+  if (editingSens) { drawValueDial(labels[selectedSetting], sliderVal[selectedSetting]); return; }
+  if (editingOpt) { drawOptionMenu(labels[selectedSetting], OPT_LISTS[selectedSetting], OPT_COUNTS[selectedSetting], optSel); return; }
+  int off = constrain(selectedSetting - 2, 0, NUM_SETTINGS - SETTINGS_VIS);
+  ui->fillScreen(COL_BG);
+  menuText("Settings", 45, 2, COL_MUTED);
+  for (int i = off; i < min(off + SETTINGS_VIS, NUM_SETTINGS); i++) {
+    int y = 90 + (i - off) * 62;
+    ui->fillRoundRect(83, y, 300, 56, 20, selectedSetting == i ? COL_ACCENT : COL_CARD);
+    leftText(labels[i], 97, y + 28, 1, COL_TEXT);
+    if (isSlider[i]) {
+      String num(sliderVal[i]);
+      rightText(num.c_str(), 368, y + 28, 1, COL_MUTED);
+    } else {
+      rightText(values[i], 368, y + 28, 1, COL_MUTED);
+    }
+  }
+  // little chevrons in the left margin hint at more rows above/below
+  for (int s = -1; s <= 1; s++) {
+    if (off > 0) {   // up chevron
+      ui->drawLine(62 + s, 224, 68 + s, 218, COL_MUTED);
+      ui->drawLine(68 + s, 218, 74 + s, 224, COL_MUTED);
+    }
+    if (off < NUM_SETTINGS - SETTINGS_VIS) {   // down chevron
+      ui->drawLine(62 + s, 252, 68 + s, 258, COL_MUTED);
+      ui->drawLine(68 + s, 258, 74 + s, 252, COL_MUTED);
+    }
+  }
+  drawMenuControls();
+  ui->flush();
+}
+
 void drawMenu() {
   if (screen == VIDEOS) { drawVideos(); return; }
+  if (screen == SETTINGS) { drawSettings(); return; }
   ui->fillScreen(COL_BG);
   if (screen == TRANSFER) {
-    menuText("Transfer", 110, 2, COL_MUTED);
+    menuText("Wi-Fi Upload", 110, 2, COL_MUTED);
     int line = 200;
     for (String part = transferStatus; part.length();) {
       int nl = part.indexOf('\n');
@@ -208,18 +348,13 @@ void drawMenu() {
     ui->flush();
     return;
   }
-  menuText(screen == MENU ? "Menu" : "Settings", 112, 1, COL_MUTED);
-  if (screen == MENU) {
-    const char *items[] = {"Videos", "Settings", "Transfer"};
-    for (int i = 0; i < 3; i++) {
-      int y = 151 + i * 73;
-      bool sel = selected == i;
-      ui->fillRoundRect(99, y, 268, 59, 29, sel ? COL_ACCENT : COL_CARD);
-      menuText(items[i], y + 30, 1, COL_TEXT);
-    }
-  } else {
-    ui->fillRoundRect(93, 200, 280, 66, 33, COL_CARD);
-    menuText("Coming soon", 233, 1, COL_MUTED);
+  menuText("Menu", 112, 1, COL_MUTED);
+  const char *items[] = {"Videos", "Settings", "Wi-Fi Upload"};
+  for (int i = 0; i < 3; i++) {
+    int y = 151 + i * 73;
+    bool sel = selected == i;
+    ui->fillRoundRect(99, y, 268, 59, 29, sel ? COL_ACCENT : COL_CARD);
+    menuText(items[i], y + 30, 1, COL_TEXT);
   }
   drawMenuControls();
   ui->flush();
@@ -227,14 +362,32 @@ void drawMenu() {
 
 void buttonAction(int i, bool held) {
   if (screen == PLAYBACK) return;
-  if (held && i == 1) {
+  if (held && i == 1 && !editingSens && !editingOpt) {
     screen = screen == MENU ? PLAYBACK : MENU;
     if (screen == PLAYBACK) gfx->fillScreen(RGB565_BLACK);
   } else if (screen == MENU) {
     if (held) {
       if (selected == 2) { screen = TRANSFER; transferInit(); }
-      else { screen = selected == 0 ? VIDEOS : SETTINGS; selectedVideo = playingVideo; }
+      else {
+        screen = selected == 0 ? VIDEOS : SETTINGS;
+        selectedVideo = playingVideo;
+        selectedSetting = 0;
+        editingSens = editingOpt = false;
+      }
     } else selected = (selected + (i == 0 ? -1 : 1) + 3) % 3;
+  } else if (screen == SETTINGS) {
+    if (editingSens) {
+      if (held) editingSens = false;
+      else if (selectedSetting == 0) setBright = constrain(setBright + (i == 0 ? -1 : 1), 1, 10);
+      else setShakeSens = constrain(setShakeSens + (i == 0 ? -1 : 1), 1, 10);
+    } else if (editingOpt) {
+      int n = OPT_COUNTS[selectedSetting];
+      if (held) { if (i == 0) setSettingValue(selectedSetting, optSel); editingOpt = false; }
+      else optSel = (optSel + (i == 0 ? -1 : 1) + n) % n;
+    } else if (held) {
+      if (selectedSetting == 0 || selectedSetting == 5) editingSens = true;
+      else { editingOpt = true; optSel = settingValue(selectedSetting); }
+    } else selectedSetting = (selectedSetting + (i == 0 ? -1 : 1) + NUM_SETTINGS) % NUM_SETTINGS;
   } else if (screen == VIDEOS && !videos.empty()) {
     if (held) {
       if (!playbackReady || requestedVideo >= 0) return;
