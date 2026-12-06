@@ -390,7 +390,20 @@ void buttonAction(int i, bool held) {
       }
     } else if (editingOpt) {
       int n = OPT_COUNTS[selectedSetting];
-      if (held) { if (i == 0) setSettingValue(selectedSetting, optSel); editingOpt = false; }
+      if (held) {
+        if (i == 0) {
+          setSettingValue(selectedSetting, optSel);
+          if (selectedSetting == 1) {
+            videoSlideshow(setPlayback == 0);
+            Preferences settings;
+            if (settings.begin("settings", false)) {
+              if (!settings.putInt("playback", setPlayback)) Serial.println("Could not save playback setting");
+              settings.end();
+            }
+          }
+        }
+        editingOpt = false;
+      }
       else optSel = (optSel + (i == 0 ? -1 : 1) + n) % n;
     } else if (held) {
       if (selectedSetting == 0 || selectedSetting == 5) {
@@ -471,6 +484,7 @@ void setup() {
   if (settings.begin("settings", true)) {
     setBright = constrain(settings.getInt("brightness", 8), 1, 10);
     setShakeSens = constrain(settings.getInt("shakeSens", 5), 1, 10);
+    setPlayback = constrain(settings.getInt("playback", 0), 0, 1);
     settings.end();
   }
   gfx->begin();
@@ -482,6 +496,7 @@ void setup() {
   motionSetup();
 
   videoSetup(*gfx, improvPoll, transferActive);
+  videoSlideshow(setPlayback == 0);
 }
 
 void loop() {

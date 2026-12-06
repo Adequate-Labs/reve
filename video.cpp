@@ -26,6 +26,7 @@ static const int PREVIEW_SIZE = 80;
 static std::vector<VideoEntry> videos;
 static int playingVideo = 0, cur = 0;
 static volatile int requestedVideo = -1;
+static volatile bool slideshow = true;   // advance to next video at EOF
 static bool playbackReady = false;
 
 // --- chunked SD reader: fetch 16 KB at a time ---
@@ -42,7 +43,8 @@ static int nextByte() {
 }
 
 // --- grab the next JPEG (FF D8 .. FF D9) into dst; wraps at EOF ---
-static size_t nextFrame(uint8_t *dst) {
+// *hitEof is set true when the read wrapped past end-of-file (may be NULL).
+static size_t nextFrame(uint8_t *dst, bool *hitEof = nullptr) {
   int b, prev = 0;
   size_t n = 0;
   bool inJpg = false, wrapped = false;
@@ -51,6 +53,7 @@ static size_t nextFrame(uint8_t *dst) {
     if (b < 0) {
       if (wrapped) return 0;              // empty file: give up
       wrapped = true;
+      if (hitEof) *hitEof = true;
       video.seek(0);                      // loop: keep scanning from the top
       rdLen = rdPos = 0;
       continue;
@@ -117,7 +120,21 @@ static void workerTask(void *arg) {
       requestedVideo = -1;
     }
     if (state[idx] == ST_EMPTY) {
-      jlen[idx] = nextFrame(jpegBuf[idx]);
+      bool hitEof = false;
+      jlen[idx] = nextFrame(jpegBuf[idx], &hitEof);
+      if (hitEof && slideshow && videos.size() > 1) {
+        // Slideshow: drop the wrapped frame and move to the next video.
+        playingVideo = (playingVideo + 1) % videos.size();
+        File next = SD_MMC.open(videos[playingVideo].path);
+        if (next) {
+          video.close();
+          video = next;
+          Serial.println("Playing: " + String(video.name()));
+        } else Serial.println("Could not open next video");
+        video.seek(0);
+        rdLen = rdPos = 0;
+        continue;   // leave slot empty; refill from the new file
+      }
       state[idx] = ST_JPEG;
       idx ^= 1;
     }
@@ -259,3 +276,5 @@ bool videoSelect(int index) {
   requestedVideo = index;
   return true;
 }
+
+void videoSlideshow(bool on) { slideshow = on; }

@@ -16,6 +16,7 @@ const std::vector<VideoEntry> &videoEntries();
 int videoCurrent();
 bool videoCanSelect();
 bool videoSelect(int index);
+void videoSlideshow(bool on);   // true: cycle videos at EOF; false: loop one
 String videoJson();
 void videoUploaded(const String &path);
 void videoRemoved(const String &path);

@@ -37,25 +37,29 @@ and relevant [decision records](adr/) before implementing remaining settings.
 - Decide the settings UI interaction model and keep it: tap = navigate,
   hold top = cycle/enter-edit, hold bottom = back.
 
-## 0. Playback mode
+## Implemented: playback mode
 
-- **Slideshow (default)**: when the current video reaches EOF, advance to the
-  next video in `videos[]` (wrap around) instead of looping the same file.
-  Implementation seam: `nextFrame()` already detects EOF and seeks to 0 — have
-  the worker treat "wrapped" as a signal to bump `playingVideo` and reopen, or
-  set a `requestedVideo`-style flag. Random vs sequential order: TODO.md
-  mentions random order; pick sequential for predictability unless user prefers
-  random.
-- **Fade transition**: the draw path is `gfx->draw16bitRGBBitmap` of a full
+Integer key `settings/playback`, 0 = Slideshow (default), 1 = Manual. Saved
+when the option submenu confirms; applied live and loaded at startup. The
+sketch pushes it to the video module via `videoSlideshow(bool)`; `video.cpp`
+owns the flag.
+
+- **Slideshow**: the core-0 worker detects EOF via `nextFrame()`'s new
+  `hitEof` out-param (it already seeked to 0 to loop). On wrap it discards the
+  frame it just read, bumps `playingVideo` sequentially (wraps around), opens
+  the next file, and refills the slot from there.
+- **Manual**: previous behavior — the file loops forever.
+- Picking a video on the VIDEOS screen does not change the mode.
+- **Not yet done**: fade/crossfade transition between videos (see below for
+  the earlier notes): the draw path is `gfx->draw16bitRGBBitmap` of a full
   PSRAM frame. Cheap smooth option: crossfade ~8-15 frames by blending
   `pixBuf` with the incoming video's first decoded frame into a third buffer
   (`out = a*(1-t) + b*t` per pixel on RGB565 channels), drawn through the
   `ui` canvas or straight to gfx. Fading to black and back is simpler but looks
   more dated. Measure cost: a full-frame blend is ~217k pixels, feasible per
   frame on one core but budget-check against the decode pipeline.
-- **Manual**: current behavior — `VIDEOS` screen picks one file, it loops
-  forever. This is already implemented; the setting just disables
-  auto-advance.
+- Random playback order remains an open TODO; sequential was picked for
+  predictability.
 
 ## 1. Auto sleep (sleep timer)
 
