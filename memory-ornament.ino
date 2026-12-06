@@ -5,6 +5,7 @@
 #include "transfer.h"
 #include <Preferences.h>
 #include "motion.h"
+#include "power.h"
 #include <math.h>
 #include "FreeSansBold10pt7b.h"
 #include "pin_config.h"
@@ -35,6 +36,9 @@ static bool buttonsReady = false;
 static const uint8_t PWR_ADDRESS = 0x20;
 static const uint8_t PWR_MASK = 1 << 4;
 static const uint32_t DEBOUNCE_MS = 30, HOLD_MS = 700;
+static uint32_t lastActivityMs = 0;
+// ms per SLEEP_OPTS entry; 0 = never sleep
+static const uint32_t SLEEP_MS[] = {5UL*60*1000, 30UL*60*1000, 60UL*60*1000, 24UL*60*60*1000, 0};
 
 struct Button {
   bool raw = false, down = false, handled = false;
@@ -393,11 +397,13 @@ void buttonAction(int i, bool held) {
       if (held) {
         if (i == 0) {
           setSettingValue(selectedSetting, optSel);
-          if (selectedSetting == 1) {
-            videoSlideshow(setPlayback == 0);
+          if (selectedSetting == 1 || selectedSetting == 2) {
+            if (selectedSetting == 1) videoSlideshow(setPlayback == 0);
             Preferences settings;
             if (settings.begin("settings", false)) {
-              if (!settings.putInt("playback", setPlayback)) Serial.println("Could not save playback setting");
+              const char *key = selectedSetting == 1 ? "playback" : "sleep";
+              int value = selectedSetting == 1 ? setPlayback : setSleep;
+              if (!settings.putInt(key, value)) Serial.println("Could not save setting");
               settings.end();
             }
           }
@@ -438,6 +444,7 @@ void pollButtons() {
     if (now - b.changedAt < DEBOUNCE_MS) continue;
     if (b.down != b.raw) {
       b.down = b.raw;
+      lastActivityMs = now;
       if (b.down) {
         b.pressedAt = now;
         b.handled = false;
@@ -474,6 +481,7 @@ bool transferActive() {
 
 void setup() {
   Serial.begin(115200);
+  powerCheckEscalation();   // timer wake -> full power off, never returns
   uint32_t bootWait = millis() + 2000;
   while (millis() < bootWait) {   // catch Improv probes sent right after flashing
     improvPoll();
@@ -485,6 +493,7 @@ void setup() {
     setBright = constrain(settings.getInt("brightness", 8), 1, 10);
     setShakeSens = constrain(settings.getInt("shakeSens", 5), 1, 10);
     setPlayback = constrain(settings.getInt("playback", 0), 0, 1);
+    setSleep = constrain(settings.getInt("sleep", 1), 0, 4);
     settings.end();
   }
   gfx->begin();
@@ -504,9 +513,15 @@ void loop() {
   pollDialMotion();
   improvPoll();
   if (screen == TRANSFER) {
+    lastActivityMs = millis();          // don't sleep mid-upload
     if (transferPoll()) drawMenu();
     delay(1);
     return;
+  }
+  uint32_t limit = SLEEP_MS[constrain(setSleep, 0, 4)];
+  if (limit && millis() - lastActivityMs >= limit) {
+    gfx->displayOff();
+    powerSleep();                       // never returns
   }
   videoPoll(screen == PLAYBACK);
 }

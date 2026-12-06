@@ -203,3 +203,9 @@ bool transferPoll() {
 }
 
 const String &transferStatus() { return statusText; }
+
+void transferShutdown() {
+  if (serverRunning) { server.stop(); serverRunning = false; }
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_OFF);
+}

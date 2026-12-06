@@ -13,3 +13,4 @@ void improvPoll();
 void transferInit();
 bool transferPoll();
 const String &transferStatus();
+void transferShutdown();   // stop server + WiFi before sleep

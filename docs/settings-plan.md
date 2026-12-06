@@ -63,24 +63,46 @@ owns the flag.
 - Random playback order remains an open TODO; sequential was picked for
   predictability.
 
-## 1. Auto sleep (sleep timer)
+## Implemented: auto sleep (sleep timer)
 
-Options: 5 min / 30 min (default) / 1 hour / 1 day / Never.
+Options: 5 min / 30 min (default) / 1 hour / 1 day / Never, persisted as
+`settings/sleep` (index into `SLEEP_OPTS`/`SLEEP_MS`).
 
-- When `millis() - lastActivityMs` exceeds the configured timeout, enter deep
-  sleep: `esp_deep_sleep_start()`.
-- Before sleeping, shut things down cleanly:
-  - stop the worker task / stop SD reads
-  - put the CO5300 to sleep (display sleep command) or cut its rail via the
-    AXP2101 — required for real battery savings, the panel is the biggest load
-  - stop WiFi if up
-- Wake sources to configure: `esp_sleep_enable_ext1_wakeup` on **GPIO0 (BOOT,
-  low)** and **GPIO21 (QMI_INT2)** if shake-to-wake is enabled. Both are
-  RTC-capable pins.
+- `lastActivityMs` resets on every debounced button change and is held fresh
+  while `screen == TRANSFER` so uploads are never interrupted.
+- When `millis() - lastActivityMs` exceeds the timeout: `gfx->displayOff()`
+  (CO5300 DISPOFF + SLPIN), then `powerSleep()` in `power.cpp`:
+  `transferShutdown()` (server stop + WiFi off), `videoStop()` (worker exits
+  on its next loop, closes the file, `SD_MMC.end()`), then
+  `esp_deep_sleep_start()`.
+- Wake source: `ext1` on GPIO0 (BOOT, low). A wake is a reset; `setup()`
+  reinitializes everything — no resume logic.
+- Shake-to-wake (GPIO21/QMI8658 WoM) is NOT armed yet — see feature 2.
+
+### Escalation to full shutdown
+
+Deep sleep also arms `esp_sleep_enable_timer_wakeup` for 3 days
+(`ESCALATE_US` in `power.cpp`); wake sources fire together, whichever first.
+
+- `powerCheckEscalation()` runs at the top of `setup()`, before any
+  peripheral init. On `ESP_SLEEP_WAKEUP_TIMER` it brings up `Wire` + the
+  AXP2101 (XPowersLib) and calls `PMU.shutdown()` — all power channels off,
+  display never initializes. From there only the PWR button (or USB insert)
+  powers the board on: a cold boot.
+- Fallback if `PMU.begin()` fails: it re-enters deep sleep (better than
+  staying awake).
+
+### Still open
+
 - Verify on hardware which AXP2101 rails stay on in deep sleep — the QMI8658
   needs to remain powered for wake-on-motion.
-- On wake, `setup()` runs again from scratch (deep sleep = reset), so the boot
-  path already reinitializes everything; no special resume logic needed.
+- Measure deep-sleep current on the battery leads (a USB meter only sees
+  VBUS input and cannot resolve µA).
+- Escalation delay is a fixed 3-day constant; could become a setting later.
+- Estimated board draw: deep sleep ~0.5–1 mA with the QMI8658 kept powered for
+  shake-to-wake (~45–90 days on 1100 mAh); full shutdown ~50 µA (battery
+  self-discharge dominates). Measured on USB: video ~0.40 W, menu ~0.25 W,
+  off ≤6 mW (meter floor) → ~9 h playback on 1100 mAh.
 
 ## 2. Shake to wake (default on)
 

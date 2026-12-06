@@ -36,6 +36,8 @@ static volatile int blendCount = 0;      // blended steps produced (core 0)
 static volatile int fadeStep = 0;        // blended steps drawn (core 1)
 #define FADE_STEPS 12
 static bool playbackReady = false;
+static volatile bool stopping = false;   // worker exits on next loop
+static volatile bool stopped = false;    // worker has released the SD
 
 // --- chunked SD reader: fetch 16 KB at a time ---
 static uint8_t rdbuf[16 * 1024];
@@ -156,6 +158,12 @@ static void beginTransition(int i) {
 static void workerTask(void *arg) {
   int idx = 0;
   for (;;) {
+    if (stopping) {
+      video.close();
+      SD_MMC.end();
+      stopped = true;
+      vTaskDelete(NULL);
+    }
     if (isTransferring()) {   // SD bus belongs to uploads while transferring
       vTaskDelay(20);
       continue;
@@ -355,3 +363,9 @@ bool videoSelect(int index) {
 }
 
 void videoSlideshow(bool on) { slideshow = on; }
+
+void videoStop() {
+  stopping = true;
+  if (!playbackReady) { video.close(); SD_MMC.end(); return; }
+  for (int i = 0; i < 500 && !stopped; i++) delay(1);
+}

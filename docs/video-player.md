@@ -8,6 +8,7 @@ This document describes the video module in `video.cpp` / `video.h`. The sketch 
 - `videoSetup` borrows an already initialized display, a startup polling function (Improv), and a transfer-state function. The worker calls the transfer-state function on core 0; it must only read the current state, not draw or change it.
 - The UI borrows the catalog through `videoEntries()` and requests switches through `videoSelect()`. It must not free preview pixels or retain catalog-entry references across upload/deletion.
 - `videoPoll(active)` draws at most one frame on core 1, only when the Playback screen is active. Button and motion polling remain in the sketch and continue even if video initialization fails.
+- `videoStop()` asks the worker to close the file and `SD_MMC.end()` before deep sleep; it waits up to 500 ms for the worker's `stopped` flag (or unmounts directly if the worker never started).
 - Transfer uses the module's existing list/upload/remove callbacks. The transfer-state function preserves the previous worker pause check; it is not an acknowledgement that an in-progress SD read has finished. The existing pause/handoff mechanism is unchanged by the file split.
 
 ## Catalog and playback details
