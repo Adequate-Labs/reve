@@ -70,6 +70,24 @@ struct Button {
 };
 static Button buttons[2];
 
+void applyBrightness() {
+  gfx->setBrightness(map(setBright, 1, 10, 0, 255));
+}
+
+void changeBrightness(int value) {
+  value = constrain(value, 1, 10);
+  if (value == setBright) return;
+  setBright = value;
+  applyBrightness();
+  Preferences settings;
+  if (!settings.begin("settings", false)) {
+    Serial.println("Could not open settings for saving");
+    return;
+  }
+  if (!settings.putInt("brightness", setBright)) Serial.println("Could not save brightness");
+  settings.end();
+}
+
 int readExpander(uint8_t reg) {
   Wire.beginTransmission(PWR_ADDRESS);
   Wire.write(reg);
@@ -378,7 +396,7 @@ void buttonAction(int i, bool held) {
   } else if (screen == SETTINGS) {
     if (editingSens) {
       if (held) editingSens = false;
-      else if (selectedSetting == 0) setBright = constrain(setBright + (i == 0 ? -1 : 1), 1, 10);
+      else if (selectedSetting == 0) changeBrightness(setBright + (i == 0 ? -1 : 1));
       else setShakeSens = constrain(setShakeSens + (i == 0 ? -1 : 1), 1, 10);
     } else if (editingOpt) {
       int n = OPT_COUNTS[selectedSetting];
@@ -852,8 +870,13 @@ void setup() {
   wifiSSID = prefs.getString("ssid");
   wifiPass = prefs.getString("pass");
   prefs.end();
+  Preferences settings;
+  if (settings.begin("settings", true)) {
+    setBright = constrain(settings.getInt("brightness", 8), 1, 10);
+    settings.end();
+  }
   gfx->begin();
-  gfx->setBrightness(255);
+  applyBrightness();
   gfx->fillScreen(RGB565_BLACK);
   ui = new Arduino_Canvas(LCD_WIDTH, LCD_HEIGHT, gfx);
   if (!ui->begin(GFX_SKIP_OUTPUT_BEGIN)) Serial.println("Canvas alloc failed");
