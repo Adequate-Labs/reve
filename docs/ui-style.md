@@ -4,6 +4,23 @@ Source of truth: `drawMenu()`, `drawMenuControls()`, `drawVideos()`, `drawSettin
 in `memory-ornament.ino`, on a 466x466 canvas (`ui`). Update this file when the
 firmware drawing code changes; HTML mockups in `mockups/` should follow it.
 
+## Buttons and navigation
+
+In the intended orientation, top is **PWR** and bottom is **BOOT**.
+Top press opens the menu; top/bottom taps move up/down. Hold top for 700 ms
+to select, or bottom for 700 ms to go back. Release PWR after the action:
+its hardware long-hold power-off behavior still applies.
+
+PWR reads high on the TCA9554 at I2C address `0x20`, input register 0, bit 4.
+Configure bit 4 as input in register 3 and non-inverted in register 2.
+BOOT reads low on GPIO0. I2C uses `IIC_SDA` / `IIC_SCL` from `pin_config.h`.
+Keep button polling active while waiting for frames and after SD/video setup failure.
+
+Videos uses a vertical carousel with first-frame previews and filenames.
+See [Settings](settings-plan.md) for dial behavior and [Transfer](transfer.md)
+for the upload screen. Serve HTML interaction studies in `mockups/` over localhost;
+follow this spec rather than screenshots of other mockups.
+
 ## Palette (RGB565 -> CSS approximations)
 
 | Token      | RGB565 | ~CSS hex | Use                        |

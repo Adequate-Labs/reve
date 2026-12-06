@@ -1,28 +1,41 @@
-# Settings implementation plan
+# Settings status and implementation plan
 
-Working plan for making the mocked Settings screen functional. Each section is
-intended to be handable to a separate implementation pass/agent. Current state:
-the Settings screen is a **mockup only** — the values are plain globals in
-`memory-ornament.ino` (`setBright`, `setPlayback`, `setSleep`, `setShakeWake`,
-`setShakeVideo`, `setShakeSens`) and changing them does nothing.
+## Implemented: brightness and shake-sensitivity dials
 
-## Shared groundwork (do first, or fold into feature 1)
+The sketch owns settings screens, previews, and persistence in `Preferences`
+(the ESP32's flash key-value store):
 
-- Persist the five settings in `Preferences` under a `"settings"` namespace
-  (same pattern as the existing `"wifi"` namespace). Load in `setup()`,
-  `put*` whenever the UI changes a value.
+- Brightness uses integer key `settings/brightness`, range 1-10. It is applied
+  at startup and previewed live while editing; cancel restores saved brightness.
+- Shake sensitivity uses `settings/shakeSens`, range 1-10, default 5. Its preview
+  never changes brightness. Shake detection and threshold mapping are not yet implemented.
+- Both dials open with a temporary value of **5**, not the saved value. Rotation
+  edits only the preview; hold top to save, hold bottom to cancel.
+- Rotate in the display plane, clockwise to increase, one level per 20 degrees.
+  Hold roughly upright: flat orientation or strong acceleration pauses adjustment
+  and re-anchors at the current preview value. Adjustment is accelerometer-only;
+  button holds still exit the dial.
+
+`motion.cpp` / `motion.h` own QMI8658 setup and rotation tracking; only the
+implementation includes SensorLib. Call `motionSetup()` after button setup has
+initialized `Wire`. Call `motionPollDial(active, value)` every loop: inactive
+resets the anchor; active polls at most every 40 ms and returns true when it
+changes the 1-10 value. The module knows nothing about screens, buttons,
+brightness, or Preferences; the sketch applies previews and redraws.
+
+## Remaining work
+
+The sections below are implementation ideas, not completed behavior. Verify code
+and relevant [decision records](adr/) before implementing remaining settings.
+
+## Shared groundwork for remaining settings
+
+- Reuse the `Preferences` `"settings"` namespace established by the dials.
+  Load saved values in `setup()` and persist confirmed changes.
 - Track `lastActivityMs`, reset on every button event and every shake event.
   This is the input to the auto-sleep timer.
 - Decide the settings UI interaction model and keep it: tap = navigate,
   hold top = cycle/enter-edit, hold bottom = back.
-
-## -1. Brightness (smallest, do first)
-
-- `setBright` is 1-10; map to `gfx->setBrightness()` (0-255, already called with
-  255 in `setup()`). Apply live when the value changes in the dial submenu, and
-  once at startup from the persisted value.
-- Persist in `Preferences` (`"settings"` namespace). This is the pilot feature:
-  it establishes the persistence pattern the other five settings will follow.
 
 ## 0. Playback mode
 
@@ -90,14 +103,8 @@ to INT2, then enable ext1 wake on GPIO21.
   (`millis() < ~3s` after boot, and never outside PLAYBACK), per requirement
   that wake-shakes must not switch videos.
 
-## 4. Shake sensitivity (1-10 slider)
+## 4. Shake sensitivity threshold (dial already implemented)
 
-- Map the 1-10 value to the shake-detection threshold from feature 3 (e.g.
+- Map the saved 1-10 value to the shake-detection threshold from feature 3 (e.g.
   higher value = lower g-threshold). Pick the mapping empirically on hardware;
   log raw accel deltas over Serial while tuning.
-- UI direction: hold top on the Sensitivity row opens a radial-dial submenu.
-  The user sets the value by **rotating the device** — read the QMI8658's
-  gravity vector, convert the roll angle to 1-10, fill a circular arc to match.
-  Hold top = confirm, hold bottom = cancel. (Mockup: `mockups/settings.html`,
-  drag the dial.)
-- Persist with the other settings.

@@ -10,6 +10,19 @@ This document describes the video module in `video.cpp` / `video.h`. The sketch 
 - `videoPoll(active)` draws at most one frame on core 1, only when the Playback screen is active. Button and motion polling remain in the sketch and continue even if video initialization fails.
 - Transfer uses the module's existing list/upload/remove callbacks. The transfer-state function preserves the previous worker pause check; it is not an acknowledgement that an in-progress SD read has finished. The existing pause/handoff mechanism is unchanged by the file split.
 
+## Catalog and playback details
+
+- Startup scans `/` and `/video` for `.avi` files. First-frame previews are
+  80×80 center crops cached in PSRAM, 12,800 bytes each.
+- `videoCurrent()` gives the current selection. A switch requested through
+  `videoSelect()` is performed by the worker, which resets both frame slots
+  and the SD read buffer before acknowledging it.
+- Slot handoff uses `volatile` flags, not mutexes. Preserve the ownership
+  protocol unless deliberately introducing real synchronization; see
+  [ADR 0002](adr/0002-dual-core-slot-pipeline.md).
+- JPEGDEC uses `RGB565_LITTLE_ENDIAN`; check this flag if colors look swapped.
+  `gfx->draw16bitRGBBitmap` pushes each complete frame.
+
 ## What the software does
 
 The device plays a video file in a loop.
