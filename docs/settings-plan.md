@@ -79,7 +79,7 @@ Options: 5 min / 30 min (default) / 1 hour / 1 day / Never, persisted as
 
 ### Escalation to "deep sleep" (full power off)
 
-Sleep also arms `esp_sleep_enable_timer_wakeup` for 8 days
+Sleep also arms `esp_sleep_enable_timer_wakeup` for 3 days
 (`ESCALATE_US` in `power.cpp`); wake sources fire together, whichever first.
 
 - `powerCheckEscalation()` runs at the top of `setup()`, before any
@@ -94,7 +94,7 @@ Sleep also arms `esp_sleep_enable_timer_wakeup` for 8 days
 
 - Verify on hardware which AXP2101 rails stay on in deep sleep — the QMI8658
   needs to remain powered for wake-on-motion.
-- Escalation delay is a fixed 8-day constant; could become a setting later.
+- Escalation delay is a fixed 3-day constant; could become a setting later.
 - Measured on USB power meter: video 82 mA, menu ~50 mA, sleep 4.3 mA,
   deep sleep (full off) 1.2 mA (meter floor) → ~13 h playback, ~10.5 days
   asleep, ~38 days off on 1100 mAh. See [power.md](power.md).

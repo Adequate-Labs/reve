@@ -10,7 +10,7 @@
 
 // After this long asleep, wake briefly and shut down via the PMU
 // ("deep sleep": full power off, only PWR button or USB revives).
-static const uint64_t ESCALATE_US = 8ULL * 24 * 3600 * 1000000;  // 8 days
+static const uint64_t ESCALATE_US = 3ULL * 24 * 3600 * 1000000;  // 3 days
 static const uint64_t WAKE_BOOT_PIN = 1ULL << 0;                 // GPIO0, low
 
 static XPowersPMU pmu;

@@ -24,14 +24,12 @@ power; darker videos and lower brightness last longer.
 **Asleep** — after the Auto sleep timeout (Settings → Auto sleep), the
 system goes into sleep mode. A quick tap of the bottom button wakes it up.
 
-**Deep sleep** — if the ornament stays asleep for 8 days, it gives up
+**Deep sleep** — if the ornament stays asleep for 3 days, it gives up
 waiting and cuts its own power completely. In this state nothing is
 running, so it can sit in a drawer for weeks. Hold the top button (or
 plug in USB) to power it back on — it starts up like a fresh power-on,
 not where you left off.
 
-Left untouched, a full charge lasts roughly 2.5 weeks: about 8 days
-asleep plus about 9–10 more fully off. The longer it spends awake or
-asleep before the 8-day cutoff, the less is left for the deep-sleep
-phase — frequent use shortens total shelf time but each wake resets
-the 8-day countdown.
+Left untouched, a full charge lasts roughly a month: about 3 days
+asleep plus about 4 more weeks in deep sleep. Any use resets the
+3-day countdown.
