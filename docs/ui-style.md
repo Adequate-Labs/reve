@@ -1,0 +1,47 @@
+# UI style reference (extracted from the sketch)
+
+Source of truth: `drawMenu()`, `drawMenuControls()`, `drawVideos()`, `drawSettings()`
+in `memory-ornament.ino`, on a 466x466 canvas (`ui`). Update this file when the
+firmware drawing code changes; HTML mockups in `mockups/` should follow it.
+
+## Palette (RGB565 -> CSS approximations)
+
+| Token      | RGB565 | ~CSS hex | Use                        |
+|------------|--------|----------|----------------------------|
+| COL_BG     | 0xE75C | #e8eae0  | screen background          |
+| COL_CARD   | 0xFFFF | #ffffff  | unselected cards/rows      |
+| COL_ACCENT | 0xAEB5 | #b0d5ac  | selected card (sage)       |
+| COL_TEXT   | 0x31A6 | #333430  | labels, dark gray          |
+| COL_MUTED  | 0x8C51 | #8c8c8c  | values, titles, muted text |
+| progress on| 0x4C8E | #4f9170  | filled hold-progress dots  |
+| progress bg| 0xCEB9 | #d1d7cc  | empty hold-progress dots   |
+| glyph      | 0x32E9 | #37574a  | check / arrow strokes      |
+
+Font: FreeSansBold 10pt bitmap font. Text sizes 1-2. Titles centered, muted.
+
+## Controls indicator (right edge)
+
+- Hold progress = a **continuous curved bar hugging the bezel**, drawn as
+  radius-2 px dots spaced 0.5deg apart (they merge into a solid ~4 px stroke)
+  on a 216 px-radius circle. Top bar spans -41deg to -16deg, bottom bar
+  16deg to 41deg (screen coords, 0deg = 3 o'clock, +y down). The bar fills
+  dark (`0x4C8E`) from the outer end as the hold progresses; idle is `0xCEB9`.
+- Glyphs are thin 3-stroke line drawings, **no enclosing circle**:
+  - top (y=135): a check mark
+  - bottom (y=331): a left arrow ("back")
+- Vertical strip x=390..453 is cleared to COL_BG before redrawing; content
+  should keep clear of x > ~388.
+
+## Layout
+
+- Menu screen: title "Menu" at y=112 (size 1); 3 pills, 268x59 r=29, x=99,
+  y = 151 + i*73.
+- Videos screen: title y=55 (size 2); carousel cards 310x92 r=20, x=78,
+  y = 85 + (offset+1)*100; 80x80 rounded preview left, filename text at x=180.
+- Settings screen (mockup): title y=45 (size 2); 5 rows 300x56 r=20, x=83
+  (centered: 83 px padding each side, clears the icon strip), y = 76 + i*64;
+  label left at x=97, value right-aligned ending at x=368.
+- Radial value dial: center (233, 233), radius 150 px, 3 px stroke radius,
+  spanning 135deg to 405deg; rightmost pixel is x=386, clear of the controls strip.
+- Physical buttons: PWR (top, ~2 o'clock, -30deg) and BOOT (bottom, ~4 o'clock,
+  +30deg) on the right edge — the arcs/glyphs sit beside them.

@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Memory Ornament — Settings studies</title>
+<style>
+  :root{
+    --ivory:#eef0e9; --card:#fbfbf8; --sage:#aac9a6; --sage-dim:#d5e4d2;
+    --ink:#31402f; --muted:#8b9a88; --bezel:#2e3830; --line:#dfe5da;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ivory);color:var(--ink);
+    font-family:system-ui,"Segoe UI",sans-serif;max-width:1100px;padding:2.5rem 1.5rem 4rem}
+  .eyebrow{font-size:.72rem;letter-spacing:.28em;color:var(--muted);font-weight:600}
+  h1{font-size:2.4rem;margin:.4rem 0 .8rem;font-weight:650}
+  .lede{max-width:60ch;color:#5c6b5a;font-size:.95rem;line-height:1.55}
+  .rig{display:flex;gap:1rem;align-items:center;margin:1.6rem 0 .4rem;flex-wrap:wrap}
+  .rig label{font-size:.85rem;color:var(--muted)}
+  select{font:inherit;padding:.4rem .8rem;border-radius:999px;border:1px solid var(--line);
+    background:#fff;color:var(--ink)}
+  .hint{font-size:.85rem;color:var(--muted)}
+  section{margin-top:2.5rem}
+  h2{font-size:1.15rem;display:flex;align-items:center;gap:.6rem;margin:0 0 1.2rem}
+  .badge{font-size:.68rem;background:var(--sage-dim);color:#4c6a48;border-radius:999px;
+    padding:.15rem .7rem;font-weight:600;letter-spacing:.04em}
+  .stage{display:flex;gap:2.5rem;align-items:center;flex-wrap:wrap}
+  /* --- the watch --- */
+  .watch{position:relative;width:340px;height:340px;flex:0 0 auto}
+  .bezel{position:absolute;inset:0;border-radius:50%;background:var(--bezel);
+    box-shadow:0 12px 30px rgba(50,70,50,.25)}
+  .nub{position:absolute;width:10px;height:26px;background:var(--bezel);border-radius:4px;right:-4px}
+  .nub.top{top:72px}.nub.bot{top:240px}
+  .scr{position:absolute;inset:11px;border-radius:50%;background:var(--card);
+    overflow:hidden;padding:0}
+  .scr *{user-select:none}
+  .title{position:absolute;left:0;right:0;text-align:center;color:var(--muted);
+    font-weight:600;letter-spacing:.02em}
+  /* rows concept */
+  .row{position:absolute;left:64px;width:190px;height:38px;border-radius:14px;
+    background:var(--ivory);display:flex;align-items:center;padding:0 12px;
+    font-size:12px;font-weight:600}
+  .row.sel{background:var(--sage)}
+  .row .val{margin-left:auto;color:var(--muted);font-weight:500}
+  .row.sel .val{color:#40563c}
+  .track{position:relative;margin-left:auto;width:56px;height:6px;border-radius:3px;background:var(--line)}
+  .fill{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--muted)}
+  .knob{position:absolute;top:50%;width:12px;height:12px;border-radius:50%;
+    background:var(--muted);transform:translate(-50%,-50%)}
+  .editing .fill,.editing .knob{background:#5d8a75}
+  /* focus card concept */
+  .fcard{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+    width:190px;padding:14px 0 12px;border-radius:22px;background:var(--ivory);
+    text-align:center}
+  .fcard.sel{background:var(--sage)}
+  .fcard .lbl{font-size:11px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+  .fcard .big{font-size:19px;font-weight:650;margin-top:4px}
+  .dots{position:absolute;left:0;right:0;bottom:52px;text-align:center}
+  .dots i{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--line);margin:0 3px}
+  .dots i.on{background:var(--ink)}
+  /* dial concept */
+  .dial .center{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center}
+  .dial .center .lbl{font-size:11px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+  .dial .center .big{font-size:20px;font-weight:650;margin-top:4px}
+  .tick{position:absolute;left:50%;top:50%;width:8px;height:8px;border-radius:50%;background:var(--line)}
+  .tick.on{background:var(--ink)}
+  .arc{position:absolute;left:50%;top:50%;border-radius:50%;
+    border:5px solid var(--line);border-top-color:var(--sage);
+    transform:translate(-50%,-50%) rotate(-45deg)}
+  /* radial sensitivity dial submenu */
+  .senDial{position:absolute;inset:0}
+  .senDial .trk{fill:none;stroke:var(--line);stroke-width:7;stroke-linecap:round}
+  .senDial .lvl{fill:none;stroke:#5d8a75;stroke-width:7;stroke-linecap:round}
+  .senDial .tick2{stroke:#c8cfc2;stroke-width:2}
+  .senDial .tick2.on{stroke:#5d8a75;stroke-width:2.6}
+  .senNum{position:absolute;left:0;right:0;top:118px;text-align:center;
+    font-size:46px;font-weight:700}
+  .senLbl{position:absolute;left:0;right:0;top:176px;text-align:center;
+    font-size:11px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+  .senHint{position:absolute;left:0;right:0;bottom:52px;text-align:center;
+    font-size:10px;color:var(--muted)}
+  /* hold indicator: curved bar hugging the bezel + thin line glyph (matches firmware) */
+  .holdbar{position:absolute;inset:0}
+  .holdbar path{fill:none;stroke-width:5;stroke-linecap:round}
+  .holdbar .bg{stroke:#d1d7cc}
+  .holdbar .fg{stroke:#4f9170}
+  .glyph{position:absolute;width:16px;height:16px}
+  .glyph polyline,.glyph line{fill:none;stroke:#37574a;stroke-width:1.5;
+    stroke-linecap:round;stroke-linejoin:round}
+  /* menu screen */
+  .pill{position:absolute;left:50%;transform:translateX(-50%);width:183px;height:40px;
+    border-radius:20px;background:var(--ivory);display:flex;align-items:center;
+    justify-content:center;font-size:13px;font-weight:600}
+  .pill.sel{background:var(--sage)}
+  /* test buttons */
+  .tests{display:flex;flex-direction:column;gap:.8rem}
+  .tbtn{width:150px;padding:.7rem 0;border-radius:999px;border:1px solid var(--line);
+    background:#fff;font:inherit;font-size:.85rem;font-weight:600;color:var(--ink);
+    cursor:pointer;position:relative;overflow:hidden}
+  .tbtn small{display:block;font-weight:400;color:var(--muted);font-size:.68rem;margin-top:2px}
+  .tbtn .prog{position:absolute;left:0;top:0;bottom:0;width:0%;background:var(--sage-dim)}
+  .tbtn span{position:relative}
+  .tbtn:active{outline:none}
+  .note{font-size:.8rem;color:var(--muted);max-width:52ch;margin-top:1rem;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="eyebrow">MEMORY ORNAMENT / INTERACTION STUDIES</div>
+<h1>Settings, sketched three ways.</h1>
+<p class="lede">Design sketches of the Settings screen in the existing soft ivory + sage
+palette. PWR at roughly 2&nbsp;o'clock and BOOT at 4&nbsp;o'clock, viewed from the screen.
+Nothing here is firmware — the test buttons simulate the real controls: a quick tap moves,
+a 0.7-second hold acts.</p>
+<div class="rig">
+  <label>Preview screen
+    <select id="startScreen"><option>Menu</option><option selected>Settings</option></select>
+  </label>
+  <span class="hint">Tap = move up/down · hold top = change value · hold bottom = back</span>
+</div>
+
+<section id="cA"><h2>A · Rows <span class="badge">dense list</span></h2>
+  <div class="stage"><div class="watch" id="wA"></div>
+    <div class="tests">
+      <button class="tbtn" data-k="0"><span>Top · PWR</span><small>tap up / hold select</small><i class="prog"></i></button>
+      <button class="tbtn" data-k="1"><span>Bottom · BOOT</span><small>tap down / hold back</small><i class="prog"></i></button>
+    </div></div>
+  <p class="note">Closest to the current firmware mockup: every setting visible at once,
+  value right-aligned. Sensitivity opens a radial-dial submenu — hold top on the row,
+  then <b>drag the dial</b> (on-device: rotate the ornament, read via the accelerometer),
+  hold top or bottom to leave. Busy but glanceable.</p>
+</section>
+
+<section id="cB"><h2>B · Focus card <span class="badge">one at a time</span></h2>
+  <div class="stage"><div class="watch" id="wB"></div>
+    <div class="tests">
+      <button class="tbtn" data-k="0"><span>Top · PWR</span><small>tap up / hold select</small><i class="prog"></i></button>
+      <button class="tbtn" data-k="1"><span>Bottom · BOOT</span><small>tap down / hold back</small><i class="prog"></i></button>
+    </div></div>
+  <p class="note">One big card per setting with page dots. Calmer, larger type, but you
+  can't see all values without scrolling.</p>
+</section>
+
+<section id="cC"><h2>C · Dial <span class="badge">edge ticks</span></h2>
+  <div class="stage"><div class="watch" id="wC"></div>
+    <div class="tests">
+      <button class="tbtn" data-k="0"><span>Top · PWR</span><small>tap up / hold select</small><i class="prog"></i></button>
+      <button class="tbtn" data-k="1"><span>Bottom · BOOT</span><small>tap down / hold back</small><i class="prog"></i></button>
+    </div></div>
+  <p class="note">Five edge ticks mark which setting is focused; center shows the label
+  and value. While editing, the slider becomes an arc. Most minimal, least scannable.</p>
+</section>
+
+<script>
+const HOLD = 700;
+const SLEEP = ['5 min','30 min','1 hour','1 day','Never'];
+const SHAKE = ['Random','Next','Off'];
+const SETTINGS = [
+  {label:'Brightness',  slider:true,                   get:s=>s.bright,   set:(s,v)=>s.bright=Math.min(10,Math.max(1,v))},
+  {label:'Playback',    values:['Slideshow','Manual'], get:s=>s.playback, set:(s,v)=>s.playback=v},
+  {label:'Auto sleep',  values:SLEEP,                  get:s=>s.sleep,    set:(s,v)=>s.sleep=v},
+  {label:'Shake wake',  values:['Off','On'],           get:s=>s.wake,     set:(s,v)=>s.wake=v},
+  {label:'Shake to play', values:SHAKE,                get:s=>s.shake,    set:(s,v)=>s.shake=v},
+  {label:'Shake sensitivity', slider:true,             get:s=>s.sens,     set:(s,v)=>s.sens=Math.min(10,Math.max(1,v))},
+];
+const MENU = ['Videos','Settings','Wi-Fi Upload'];
+
+function newState(start){ return {scr:start, sel:0, menuSel:1, editing:false, dial:0, optSel:0,
+  bright:8, playback:0, sleep:1, wake:1, shake:0, sens:5}; }
+
+// Curved hold bars + line glyphs, mirroring drawMenuControls(): the firmware's
+// radius-2 dots at 0.5deg spacing visually merge into a continuous arc bar on
+// r=147 (~216/466 of 318px screen). Top bar -41..-16deg, bottom 16..41deg;
+// check glyph at firmware (404,135)->(276,92), back arrow at (404,331)->(276,226).
+const R=147, C=159, ARCLEN=R*25*Math.PI/180;
+const arc=(a0,a1)=>{const pt=a=>`${(C+R*Math.cos(a*Math.PI/180)).toFixed(1)},${(C+R*Math.sin(a*Math.PI/180)).toFixed(1)}`;
+  return `M${pt(a0)} A${R} ${R} 0 0 1 ${pt(a1)}`;};
+function controls(p){
+  return `<svg class="holdbar" viewBox="0 0 318 318">
+    <path class="bg" d="${arc(-41,-16)}"/><path class="bg" d="${arc(16,41)}"/>
+    <path class="fg" d="${arc(-41,-16)}" stroke-dasharray="${(p[0]*ARCLEN).toFixed(1)} ${ARCLEN}"/>
+    <path class="fg" d="${arc(16,41)}" stroke-dasharray="${(p[1]*ARCLEN).toFixed(1)} ${ARCLEN}"/>
+  </svg>
+  <svg class="glyph" style="left:268px;top:84px" viewBox="0 0 16 16"><polyline points="1,9 6,14 14,3"/></svg>
+  <svg class="glyph" style="left:268px;top:218px" viewBox="0 0 16 16"><polyline points="10,2 3,8 10,14"/><line x1="3" y1="8" x2="14" y2="8"/></svg>`;
+}
+
+// Radial dial submenu for Sensitivity: arc fills as the device rotates.
+// In this sketch, drag on the screen or tap the buttons to simulate rotation.
+const DIAL={r:110,a0:-225,span:270};            // gap at bottom, like a gauge
+function renderSens(s,p){
+  const st=SETTINGS[s.dial], v=st.get(s);
+  const pt=a=>`${(C+DIAL.r*Math.cos(a*Math.PI/180)).toFixed(1)},${(C+DIAL.r*Math.sin(a*Math.PI/180)).toFixed(1)}`;
+  const aEnd=DIAL.a0+DIAL.span*(v-1)/9;
+  const track=`M${pt(DIAL.a0)} A${DIAL.r} ${DIAL.r} 0 1 1 ${pt(DIAL.a0+DIAL.span)}`;
+  const level=`M${pt(DIAL.a0)} A${DIAL.r} ${DIAL.r} 0 ${v>5?1:0} 1 ${pt(aEnd)}`;
+  let ticks='';
+  for(let i=0;i<10;i++){
+    const a=DIAL.a0+DIAL.span*i/9, r1=DIAL.r-14, r2=DIAL.r-22;
+    ticks+=`<line class="tick2${i<v?' on':''}"
+      x1="${C+r1*Math.cos(a*Math.PI/180)}" y1="${C+r1*Math.sin(a*Math.PI/180)}"
+      x2="${C+r2*Math.cos(a*Math.PI/180)}" y2="${C+r2*Math.sin(a*Math.PI/180)}"/>`;
+  }
+  return `<svg class="senDial" viewBox="0 0 318 318">
+    <path class="trk" d="${track}"/><path class="lvl" d="${level}"/>${ticks}</svg>
+  <div class="senNum">${v}</div>
+  <div class="senLbl">${st.label}</div>
+  <div class="senHint">rotate device · hold top to set</div>` + controls(p);
+}
+// enum picker submenu: hold top on an enum row opens it
+function renderOpt(s,p){
+  const st=SETTINGS[s.sel];
+  let h=`<div class="title" style="top:55px;font-size:13px">${st.label}</div>`;
+  const n=st.values.length, step=n>4?38:44, ph=n>4?33:40;
+  const y0=Math.max(96,159-(n*step-5)/2);
+  st.values.forEach((v,i)=>{
+    h+=`<div class="pill${i===s.optSel?' sel':''}" style="top:${y0+i*step}px;height:${ph}px;border-radius:${ph/2}px">${v}</div>`;
+  });
+  return h+controls(p);
+}
+function renderRows(s,p){
+  if(s.scr==='menu') return renderMenu(s,p);
+  if(s.scr==='sens') return renderSens(s,p);
+  if(s.scr==='opt') return renderOpt(s,p);
+  let h = `<div class="title" style="top:31px;font-size:13px">Settings</div>`;
+  const VIS=5, N=SETTINGS.length;
+  const off=Math.max(0,Math.min(s.sel-2,N-VIS));
+  for(let i=off;i<Math.min(off+VIS,N);i++){
+    const st=SETTINGS[i], y=62+(i-off)*43, sel=i===s.sel;
+    let right;
+    if(st.slider) right = `<span class="val">${st.get(s)}</span>`;
+    else right = `<span class="val">${st.values[st.get(s)]}</span>`;
+    h += `<div class="row${sel?' sel':''}" style="top:${y}px">${st.label}${right}</div>`;
+  }
+  const chev=(top,up)=>`<svg style="position:absolute;left:40px;top:${top}px" width="14" height="9" viewBox="0 0 14 9">
+    <polyline points="${up?'1,8 7,1 13,8':'1,1 7,8 13,1'}" fill="none" stroke="var(--muted)"
+    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  if(off>0) h+=chev(150,true);                    // more above
+  if(off<N-VIS) h+=chev(168,false);               // more below
+  return h + controls(p);
+}
+function renderMenu(s,p){
+  let h = `<div class="title" style="top:76px;font-size:13px">Menu</div>`;
+  MENU.forEach((m,i)=>{
+    h += `<div class="pill${i===s.menuSel?' sel':''}" style="top:${103+i*50}px">${m}</div>`;
+  });
+  return h + controls(p);
+}
+function renderFocus(s,p){
+  if(s.scr==='menu') return renderMenu(s,p);
+  if(s.scr==='sens') return renderSens(s,p);
+  if(s.scr==='opt') return renderOpt(s,p);
+  const st = SETTINGS[s.sel];
+  let body = st.slider
+    ? `<div class="big">${st.get(s)} / 10</div>
+       <div class="track" style="width:120px;margin:8px auto 0">
+         <div class="fill" style="width:${st.get(s)*12}px"></div>
+         <div class="knob" style="left:${st.get(s)*12}px"></div></div>`
+    : `<div class="big">${st.values[st.get(s)]}</div>`;
+  let h = `<div class="title" style="top:31px;font-size:13px">Settings</div>
+    <div class="fcard"><div class="lbl">${st.label}</div>${body}</div><div class="dots">`;
+  for(let i=0;i<SETTINGS.length;i++) h += `<i class="${i===s.sel?'on':''}"></i>`;
+  return h + `</div>` + controls(p);
+}
+function renderDial(s,p){
+  if(s.scr==='menu') return renderMenu(s,p);
+  if(s.scr==='sens') return renderSens(s,p);
+  if(s.scr==='opt') return renderOpt(s,p);
+  const st = SETTINGS[s.sel];
+  let h = `<div class="title" style="top:31px;font-size:13px">Settings</div><div class="dial">`;
+  for(let i=0;i<SETTINGS.length;i++){
+    const a = (110 + i*25) * Math.PI/180, r = 118;
+    h += `<div class="tick${i===s.sel?' on':''}"
+      style="margin-left:${Math.cos(a)*r-4}px;margin-top:${Math.sin(a)*r-4}px"></div>`;
+  }
+  const val = st.slider ? `${st.get(s)} / 10` : st.values[st.get(s)];
+  h += `<div class="center"><div class="lbl">${st.label}</div><div class="big">${val}</div>`;
+  if(st.slider && s.editing)
+    h += `<div class="arc" style="width:${40+st.get(s)*14}px;height:${40+st.get(s)*14}px"></div>`;
+  return h + `</div></div>` + controls(p);
+}
+
+function act(s,k,held){
+  if(s.scr==='opt'){                     // enum picker submenu
+    const st=SETTINGS[s.sel];
+    if(held){ if(k===0) st.set(s,s.optSel); s.scr='settings'; }
+    else s.optSel=(s.optSel+(k?1:-1)+st.values.length)%st.values.length;
+    return;
+  }
+  if(s.scr==='sens'){                    // taps stand in for rotating the device
+    const st=SETTINGS[s.dial];
+    if(held){ s.scr='settings'; s.editing=false; }
+    else st.set(s,st.get(s)+(k?1:-1));
+    return;
+  }
+  if(s.scr==='menu'){
+    if(held){ if(k===1) return; if(s.menuSel===1){s.scr='settings';s.sel=0;} }
+    else s.menuSel=(s.menuSel+(k?1:-1)+3)%3;
+    return;
+  }
+  if(held && k===1 && !s.editing){ s.scr='menu'; return; }
+  if(s.editing){
+    if(held) s.editing=false;
+    else s.sens=Math.min(10,Math.max(1,s.sens+(k?1:-1)));
+    return;
+  }
+  if(held){
+    const st=SETTINGS[s.sel];
+    if(st.slider){ s.scr='sens'; s.dial=s.sel; s.editing=true; }
+    else { s.scr='opt'; s.optSel=st.get(s); }
+  } else s.sel=(s.sel+(k?1:-1)+SETTINGS.length)%SETTINGS.length;
+}
+
+function mount(watchId, renderer){
+  const el=document.getElementById(watchId);
+  const s=newState(document.getElementById('startScreen').value==='Settings'?'settings':'menu');
+  const p=[0,0];
+  const draw=()=>el.innerHTML=`<div class="bezel"></div><div class="nub top"></div>
+    <div class="nub bot"></div><div class="scr">${renderer(s,p)}</div>`;
+  draw();
+  // drag on the dial = rotating the device (sens screen only)
+  let dragging=false;
+  const setFromPoint=e=>{const r=el.getBoundingClientRect();
+    const deg=Math.atan2(e.clientY-r.top-170,e.clientX-r.left-170)*180/Math.PI;
+    let rel=((deg-DIAL.a0)%360+360)%360;
+    rel=rel>300?0:Math.min(DIAL.span,rel);   // snap the gap to the low end
+    SETTINGS[s.dial].set(s,Math.round(rel/DIAL.span*9)+1); draw();};
+  el.addEventListener('pointerdown',e=>{if(s.scr==='sens'){dragging=true;setFromPoint(e);}});
+  el.addEventListener('pointermove',e=>{if(dragging&&s.scr==='sens')setFromPoint(e);});
+  addEventListener('pointerup',()=>dragging=false);
+  const sect=el.closest('section');
+  sect.querySelectorAll('.tbtn').forEach(btn=>{
+    const k=+btn.dataset.k, prog=btn.querySelector('.prog');
+    let t0,raf;
+    const tick=()=>{const e=performance.now()-t0;
+      prog.style.width=Math.min(100,e/HOLD*100)+'%';
+      p[k]=Math.min(1,e/HOLD); draw();
+      if(e<HOLD) raf=requestAnimationFrame(tick);};
+    btn.addEventListener('pointerdown',e=>{e.preventDefault();t0=performance.now();tick();});
+    const up=()=>{cancelAnimationFrame(raf);prog.style.width='0%';
+      const held=performance.now()-t0>=HOLD; p[k]=0; act(s,k,held); draw();};
+    btn.addEventListener('pointerup',up); btn.addEventListener('pointerleave',up);
+  });
+  return {s,draw};
+}
+const rigs=[mount('wA',renderRows),mount('wB',renderFocus),mount('wC',renderDial)];
+document.getElementById('startScreen').addEventListener('change',e=>{
+  rigs.forEach(r=>{r.s.scr=e.target.value==='Settings'?'settings':'menu';r.draw();});
+});
+</script>
+</body>
+</html>

@@ -638,15 +638,26 @@ static const char TRANSFER_PAGE[] PROGMEM = R"PAGE(
 <title>Memory Ornament</title><style>
 body{font-family:sans-serif;max-width:480px;margin:2rem auto;padding:0 1rem}
 button{font-size:1rem;padding:.6rem 1rem}#log{white-space:pre-wrap;font-size:.85rem}
+#spin{display:none;width:1.1em;height:1.1em;margin-left:.6em;vertical-align:-.15em;
+ border:3px solid #ccc;border-top-color:#333;border-radius:50%;animation:r .8s linear infinite}
+body.busy #spin{display:inline-block}
+@keyframes r{to{transform:rotate(360deg)}}
 </style></head><body>
 <h2>Memory Ornament</h2>
 <p>Videos are center-cropped to 466x466 and converted to 15 fps AVI on this device before upload.</p>
-<input type="file" id="f" accept="video/*" multiple>
+<input type="file" id="f" accept="video/*" multiple><span id="spin"></span>
 <button id="go">Convert &amp; upload</button>
 <div id="log"></div>
 <script>
 const FPS=15, SIZE=466, MAXS=180;
 const log=m=>document.getElementById('log').textContent+=m+'\n';
+const fi=document.getElementById('f');
+let picked=false;
+fi.addEventListener('click',()=>{picked=false;document.body.classList.add('busy')});
+fi.addEventListener('change',()=>{picked=true;document.body.classList.remove('busy');
+ log(fi.files.length+' file(s) selected')});
+// dialog cancelled -> no change event; clear spinner when focus returns
+addEventListener('focus',()=>setTimeout(()=>{if(!picked)document.body.classList.remove('busy')},300));
 function u8(v){const b=new Uint8Array(4);new DataView(b.buffer).setUint32(0,v,true);return b}
 function str(s){return[...s].map(c=>c.charCodeAt(0))}
 function buildAVI(frames,fps){
@@ -693,6 +704,8 @@ async function convert(file){
 }
 document.getElementById('go').onclick=async()=>{
  const files=document.getElementById('f').files;
+ const go=document.getElementById('go');
+ go.disabled=true;document.body.classList.add('busy');
  for(const file of files){
   const name=file.name.replace(/\.[^.]+$/,'').replace(/[^\w.-]/g,'_')+'.avi';
   log('Converting '+file.name+' ...');
@@ -704,6 +717,7 @@ document.getElementById('go').onclick=async()=>{
    log(r.ok?'Done: '+name:'Upload failed: '+r.status);
   }catch(e){log('Error on '+file.name+': '+e.message)}
  }
+ go.disabled=false;document.body.classList.remove('busy');
 };
 </script></body></html>
 )PAGE";

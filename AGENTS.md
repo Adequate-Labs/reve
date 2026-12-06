@@ -36,6 +36,8 @@ Handoff notes for the next agent working on this project.
 - `flasher/` — ESP Web Tools page (`index.html`, `manifest.json`, `build.ps1`; `firmware/` bins get committed). Run `flasher/build.ps1` to compile + stage; serve the dir over localhost or GitHub Pages to flash. The sketch implements Improv Serial, so the page's "Connect to Wi-Fi" button provisions and stores creds in `Preferences`.
 - `GLOSSARY.md` — canonical project terms (slot, pipeline, screens, top/bottom button, transfer mode, Improv)
 - `docs/adr/` — architecture decision records; add one when making a hard-to-reverse or surprising choice
+- `docs/ui-style.md` — visual spec extracted from the sketch's drawing code (palette, geometry, hold-progress indicator). Consult/update it when making UI mockups or changing menu drawing code.
+- `mockups/` — HTML interaction studies for UI design; serve over localhost. Mockups must follow `docs/ui-style.md`, not screenshots of other mockups.
 - `docs/video-player.md` — architecture, diagrams, timings, ffmpeg recipe
 - `docs/transfer.md` — flasher, Improv provisioning, Wi-Fi upload server
 - `docs/TODO.md` — planned features (selector UI, sleep, upload tool, etc.)
