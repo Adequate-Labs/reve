@@ -141,7 +141,7 @@ void rightText(const char *text, int rx, int cy, int size, uint16_t color) {
 #define COL_MUTED  0x8C51  // light gray
 
 bool hasHoldAction(int i) {
-  return screen != PLAYBACK && (i == 1 || screen == MENU || screen == SETTINGS ||
+  return i == 0 && (screen == MENU || screen == SETTINGS ||
     (screen == VIDEOS && !videoEntries().empty() && videoCanSelect()));
 }
 
@@ -156,9 +156,11 @@ void drawMenuControls() {
   ui->fillRect(390, 80, 63, 310, COL_BG);
   uint32_t now = millis();
   for (int i = 0; i < 2; i++) {
-    if (!hasHoldAction(i)) continue;
-    int progress = holdProgress(i, now);
-    for (int step = 0; step <= 50; step++) {
+    // Top: skip entirely where holds have no action. Bottom: tap-only,
+    // so always draw its back glyph but never a hold bar.
+    if (i == 0 && !hasHoldAction(0)) continue;
+    int progress = i == 0 ? holdProgress(0, now) : 0;
+    for (int step = 0; step <= 50 && i == 0; step++) {
       float angle = (i == 0 ? -41.0f : 16.0f) + step * 0.5f;
       float radians = angle * DEG_TO_RAD;
       uint16_t color = step < progress * 2 ? 0x4C8E : 0xCEB9;
@@ -363,10 +365,21 @@ void drawMenu() {
 void buttonAction(int i, bool held) {
   if (screen == PLAYBACK) return;
   const auto &videos = videoEntries();
-  if (held && i == 1 && !editingSens && !editingOpt) {
-    screen = screen == MENU ? PLAYBACK : MENU;
-    if (screen == PLAYBACK) gfx->fillScreen(RGB565_BLACK);
-  } else if (screen == MENU) {
+  // A bottom tap always means "back"; bottom holds do nothing.
+  if (i == 1) {
+    if (held) return;
+    if (editingSens) {
+      if (selectedSetting == 0) applyBrightness(setBright);
+      editingSens = false;
+    } else if (editingOpt) editingOpt = false;
+    else if (screen == MENU) { screen = PLAYBACK; gfx->fillScreen(RGB565_BLACK); return; }
+    else if (screen == TRANSFER) { transferShutdown(); screen = MENU; }
+    else screen = MENU;
+    drawMenu();
+    return;
+  }
+  // Top: tap moves the selection down (wrapping), hold selects.
+  if (screen == MENU) {
     if (held) {
       if (selected == 2) { screen = TRANSFER; transferInit(); }
       else {
@@ -375,43 +388,38 @@ void buttonAction(int i, bool held) {
         selectedSetting = 0;
         editingSens = editingOpt = false;
       }
-    } else selected = (selected + (i == 0 ? -1 : 1) + 3) % 3;
+    } else selected = (selected + 1) % 3;
   } else if (screen == SETTINGS) {
     if (editingSens) {
-      if (held) {
-        if (i == 0) saveDialValue();
-        if (selectedSetting == 0) applyBrightness(setBright);
-        editingSens = false;
-      } else if (i == 0) previewDialValue(editValue % 10 + 1);
+      if (held) { saveDialValue(); editingSens = false; }
+      else previewDialValue(editValue % 10 + 1);
     } else if (editingOpt) {
       int n = OPT_COUNTS[selectedSetting];
       if (held) {
-        if (i == 0) {
-          setSettingValue(selectedSetting, optSel);
-          if (selectedSetting == 1) videoSlideshow(setPlayback == 0);
-          const char *keys[] = {NULL, "playback", "sleep", "wake", "shakeVideo"};
-          Preferences settings;
-          if (settings.begin("settings", false)) {
-            if (!settings.putInt(keys[selectedSetting], settingValue(selectedSetting)))
-              Serial.println("Could not save setting");
-            settings.end();
-          }
+        setSettingValue(selectedSetting, optSel);
+        if (selectedSetting == 1) videoSlideshow(setPlayback == 0);
+        const char *keys[] = {NULL, "playback", "sleep", "wake", "shakeVideo"};
+        Preferences settings;
+        if (settings.begin("settings", false)) {
+          if (!settings.putInt(keys[selectedSetting], settingValue(selectedSetting)))
+            Serial.println("Could not save setting");
+          settings.end();
         }
         editingOpt = false;
       }
-      else optSel = (optSel + (i == 0 ? -1 : 1) + n) % n;
+      else optSel = (optSel + 1) % n;
     } else if (held) {
       if (selectedSetting == 0 || selectedSetting == 5) {
         editingSens = true;
         previewDialValue(selectedSetting == 0 ? setBright : setShakeSens);
       } else { editingOpt = true; optSel = settingValue(selectedSetting); }
-    } else selectedSetting = (selectedSetting + (i == 0 ? -1 : 1) + NUM_SETTINGS) % NUM_SETTINGS;
+    } else selectedSetting = (selectedSetting + 1) % NUM_SETTINGS;
   } else if (screen == VIDEOS && !videos.empty()) {
     if (held) {
       if (!videoSelect(selectedVideo)) return;
       screen = PLAYBACK;
       gfx->fillScreen(RGB565_BLACK);
-    } else selectedVideo = (selectedVideo + (i == 0 ? -1 : 1) + videos.size()) % videos.size();
+    } else selectedVideo = (selectedVideo + 1) % videos.size();
   } else return;
   if (screen != PLAYBACK) drawMenu();
 }

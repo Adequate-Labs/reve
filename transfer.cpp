@@ -206,6 +206,8 @@ const String &transferStatus() { return statusText; }
 
 void transferShutdown() {
   if (serverRunning) { server.stop(); serverRunning = false; }
+  if (mdnsUp) { MDNS.end(); mdnsUp = false; }
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);
+  wifiStarted = false;
 }

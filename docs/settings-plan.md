@@ -29,8 +29,8 @@ and relevant [decision records](adr/) before implementing remaining settings.
   Load saved values in `setup()` and persist confirmed changes.
 - Track `lastActivityMs`, reset on every button event and every shake event.
   This is the input to the auto-sleep timer.
-- Decide the settings UI interaction model and keep it: tap = navigate,
-  hold top = cycle/enter-edit, hold bottom = back.
+- Settings UI interaction model (settled): top tap = navigate down/cycle
+  value, hold top = select/enter-edit, bottom tap = back.
 
 ## Implemented: playback mode
 
