@@ -10,8 +10,9 @@ The sketch owns settings screens, previews, and persistence in `Preferences`
 - Shake sensitivity uses `settings/shakeSens`, range 1-10, default 5. Its preview
   never changes brightness. Saved values are pushed to the motion module via
   `motionSetSensitivity()` (see feature 4).
-- Both dials open at the saved value. Taps nudge the preview (top -1, bottom
-  +1); hold top to save, hold bottom to cancel.
+- Both dials open at the saved value. Top taps cycle the preview +1,
+  wrapping from 10 back to 1 (bottom taps do nothing); hold top to save,
+  hold bottom to cancel.
 
 `motion.cpp` / `motion.h` own QMI8658 setup; only the implementation includes
 SensorLib. Call `motionSetup()` after button setup has initialized `Wire`. The

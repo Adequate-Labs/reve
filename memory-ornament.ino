@@ -382,7 +382,7 @@ void buttonAction(int i, bool held) {
         if (i == 0) saveDialValue();
         if (selectedSetting == 0) applyBrightness(setBright);
         editingSens = false;
-      } else previewDialValue(editValue + (i == 0 ? -1 : 1));
+      } else if (i == 0) previewDialValue(editValue % 10 + 1);
     } else if (editingOpt) {
       int n = OPT_COUNTS[selectedSetting];
       if (held) {
