@@ -57,18 +57,15 @@ void previewDialValue(int value) {
 }
 
 void saveDialValue() {
-  int &saved = selectedSetting == 0 ? setBright : setShakeSens;
-  const char *key = selectedSetting == 0 ? "brightness" : "shakeSens";
-  if (editValue == saved) return;
+  if (editValue == setBright) return;
   Preferences settings;
   if (!settings.begin("settings", false)) {
     Serial.println("Could not open settings for saving");
     return;
   }
-  if (settings.putInt(key, editValue)) saved = editValue;
+  if (settings.putInt("brightness", editValue)) setBright = editValue;
   else Serial.println("Could not save dial setting");
   settings.end();
-  if (selectedSetting == 5) motionSetSensitivity(setShakeSens);
 }
 
 int readExpander(uint8_t reg) {
@@ -267,7 +264,7 @@ void drawOptionMenu(const char *label, const char *opts[], int n, int sel) {
   drawMenuControls();
   ui->flush();
 }
-const int NUM_SETTINGS = 6;
+const int NUM_SETTINGS = 5;
 const int SETTINGS_VIS = 5;   // rows on screen; the list scrolls past that
 
 // Radial dial submenu for slider settings, drawn in the same filled-dot style
@@ -296,11 +293,11 @@ void drawValueDial(const char *label, int val) {
 }
 
 void drawSettings() {
-  const char *labels[] = {"Brightness", "Playback", "Auto sleep", "Shake to wake", "Shake to play", "Shake sensitivity"};
+  const char *labels[] = {"Brightness", "Playback", "Auto sleep", "Shake to wake", "Shake to play"};
   const char *values[] = {"", setPlayback ? "Manual" : "Slideshow", SLEEP_OPTS[setSleep],
-                          setShakeWake ? "On" : "Off", SHAKE_OPTS[setShakeVideo], ""};
-  const int sliderVal[] = {setBright, 0, 0, 0, 0, setShakeSens};
-  const bool isSlider[] = {true, false, false, false, false, true};
+                          setShakeWake ? "On" : "Off", SHAKE_OPTS[setShakeVideo]};
+  const int sliderVal[] = {setBright, 0, 0, 0, 0};
+  const bool isSlider[] = {true, false, false, false, false};
   if (editingSens) { drawValueDial(labels[selectedSetting], editValue); return; }
   if (editingOpt) { drawOptionMenu(labels[selectedSetting], OPT_LISTS[selectedSetting], OPT_COUNTS[selectedSetting], optSel); return; }
   int off = constrain(selectedSetting - 2, 0, NUM_SETTINGS - SETTINGS_VIS);
@@ -409,9 +406,9 @@ void buttonAction(int i, bool held) {
       }
       else optSel = (optSel + 1) % n;
     } else if (held) {
-      if (selectedSetting == 0 || selectedSetting == 5) {
+      if (selectedSetting == 0) {
         editingSens = true;
-        previewDialValue(selectedSetting == 0 ? setBright : setShakeSens);
+        previewDialValue(setBright);
       } else { editingOpt = true; optSel = settingValue(selectedSetting); }
     } else selectedSetting = (selectedSetting + 1) % NUM_SETTINGS;
   } else if (screen == VIDEOS && !videos.empty()) {
@@ -522,7 +519,10 @@ void loop() {
   uint32_t limit = SLEEP_MS[constrain(setSleep, 0, 5)];
   if (limit && millis() - lastActivityMs >= limit) {
     gfx->displayOff();
-    powerSleep(setShakeWake == 1);      // never returns
+    // Shake-to-wake disabled for now: whether the IMU stays powered in
+    // chip sleep (esp. on USB) is unverified. Pass setShakeWake == 1 to
+    // re-enable — WoM arming + verify-on-wake code stays in place.
+    powerSleep(false);                  // never returns
   }
   videoPoll(screen == PLAYBACK);
 }

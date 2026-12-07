@@ -7,9 +7,10 @@ The sketch owns settings screens, previews, and persistence in `Preferences`
 
 - Brightness uses integer key `settings/brightness`, range 1-10. It is applied
   at startup and previewed live while editing; cancel restores saved brightness.
-- Shake sensitivity uses `settings/shakeSens`, range 1-10, default 5. Its preview
-  never changes brightness. Saved values are pushed to the motion module via
-  `motionSetSensitivity()` (see feature 4).
+- Shake sensitivity uses `settings/shakeSens`, range 1-10, default 5. The
+  menu row is currently removed along with shake-to-wake (see below), but
+  the saved value still loads at boot and is pushed to the motion module
+  via `motionSetSensitivity()` (see feature 4).
 - Both dials open at the saved value. Top taps cycle the preview +1,
   wrapping from 10 back to 1 (bottom taps do nothing); hold top to save,
   hold bottom to cancel.
@@ -102,7 +103,15 @@ Sleep also arms `esp_sleep_enable_timer_wakeup` for 3 days
   deep sleep (full off) 1.2 mA (meter floor) → ~13 h playback, ~10.5 days
   asleep, ~38 days off on 1100 mAh. See [power.md](power.md).
 
-## Implemented: shake to wake (default on)
+## Implemented: shake to wake — currently disabled in firmware
+
+**Suspended:** `powerSleep()` is called with `false`, so WoM is never
+armed and only the BOOT button + escalation timer can wake. Whether the
+IMU stays powered in chip sleep (particularly on USB power) is
+unverified, and wake verification proved too fragile. The "Shake to
+wake" row still exists and persists `settings/wake`; the WoM arming and
+verify-on-wake code all remains — pass `setShakeWake == 1` to
+`powerSleep()` to re-enable.
 
 The "Shake to wake" enum row is persisted as `settings/wake` (0/1). When On,
 `powerSleep(true)` calls `motionArmWakeOnMotion()` before chip sleep:
