@@ -109,11 +109,11 @@ Sleep also arms `esp_sleep_enable_timer_wakeup` for 3 days
 armed and only the BOOT button + escalation timer can wake. Whether the
 IMU stays powered in chip sleep (particularly on USB power) is
 unverified, and wake verification proved too fragile. The "Shake to
-wake" row still exists and persists `settings/wake`; the WoM arming and
-verify-on-wake code all remains — pass `setShakeWake == 1` to
-`powerSleep()` to re-enable.
+wake" and "Shake sensitivity" menu rows are removed; the WoM arming and
+verify-on-wake code all remains — pass `true` to `powerSleep()` to
+re-enable.
 
-The "Shake to wake" enum row is persisted as `settings/wake` (0/1). When On,
+The design (kept for re-enabling): `settings/wake` (0/1). When On,
 `powerSleep(true)` calls `motionArmWakeOnMotion()` before chip sleep:
 SensorLib `configWakeOnMotion()` resets the QMI8658 into WoM mode (accel at
 low-power 128 Hz) on **INT2**, which is routed to RTC-capable **GPIO21**;

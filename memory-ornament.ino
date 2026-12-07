@@ -26,7 +26,6 @@ static int setBright = 8;      // 1..10
 static int editValue = 5;
 static int setPlayback = 0;    // 0 Slideshow, 1 Manual
 static int setSleep = 1;       // index into SLEEP_OPTS (default 30 min)
-static int setShakeWake = 1;   // 0 Off, 1 On
 static int setShakeVideo = 0;  // 0 Random, 1 Next, 2 Off
 static int setShakeSens = 5;   // 1..10
 static bool editingSens = false;
@@ -229,15 +228,13 @@ void drawVideos() {
 const char *SLEEP_OPTS[] = {"30 sec", "5 min", "30 min", "1 hour", "1 day", "Never"};
 const char *SHAKE_OPTS[] = {"Random", "Next", "Off"};
 const char *PLAY_OPTS[] = {"Slideshow", "Manual"};
-const char *WAKE_OPTS[] = {"Off", "On"};
-const char **OPT_LISTS[] = {NULL, PLAY_OPTS, SLEEP_OPTS, WAKE_OPTS, SHAKE_OPTS, NULL};
-const int OPT_COUNTS[] = {0, 2, 6, 2, 3, 0};
+const char **OPT_LISTS[] = {NULL, PLAY_OPTS, SLEEP_OPTS, SHAKE_OPTS, NULL};
+const int OPT_COUNTS[] = {0, 2, 6, 3, 0};
 
 int settingValue(int i) {
   switch (i) {
     case 1: return setPlayback;
     case 2: return setSleep;
-    case 3: return setShakeWake;
     default: return setShakeVideo;
   }
 }
@@ -245,7 +242,6 @@ void setSettingValue(int i, int v) {
   switch (i) {
     case 1: setPlayback = v; break;
     case 2: setSleep = v; break;
-    case 3: setShakeWake = v; break;
     default: setShakeVideo = v;
   }
 }
@@ -264,7 +260,7 @@ void drawOptionMenu(const char *label, const char *opts[], int n, int sel) {
   drawMenuControls();
   ui->flush();
 }
-const int NUM_SETTINGS = 5;
+const int NUM_SETTINGS = 4;
 const int SETTINGS_VIS = 5;   // rows on screen; the list scrolls past that
 
 // Radial dial submenu for slider settings, drawn in the same filled-dot style
@@ -293,11 +289,11 @@ void drawValueDial(const char *label, int val) {
 }
 
 void drawSettings() {
-  const char *labels[] = {"Brightness", "Playback", "Auto sleep", "Shake to wake", "Shake to play"};
+  const char *labels[] = {"Brightness", "Playback", "Auto sleep", "Shake to play"};
   const char *values[] = {"", setPlayback ? "Manual" : "Slideshow", SLEEP_OPTS[setSleep],
-                          setShakeWake ? "On" : "Off", SHAKE_OPTS[setShakeVideo]};
-  const int sliderVal[] = {setBright, 0, 0, 0, 0};
-  const bool isSlider[] = {true, false, false, false, false};
+                          SHAKE_OPTS[setShakeVideo]};
+  const int sliderVal[] = {setBright, 0, 0, 0};
+  const bool isSlider[] = {true, false, false, false};
   if (editingSens) { drawValueDial(labels[selectedSetting], editValue); return; }
   if (editingOpt) { drawOptionMenu(labels[selectedSetting], OPT_LISTS[selectedSetting], OPT_COUNTS[selectedSetting], optSel); return; }
   int off = constrain(selectedSetting - 2, 0, NUM_SETTINGS - SETTINGS_VIS);
@@ -395,7 +391,7 @@ void buttonAction(int i, bool held) {
       if (held) {
         setSettingValue(selectedSetting, optSel);
         if (selectedSetting == 1) videoSlideshow(setPlayback == 0);
-        const char *keys[] = {NULL, "playback", "sleep", "wake", "shakeVideo"};
+        const char *keys[] = {NULL, "playback", "sleep", "shakeVideo"};
         Preferences settings;
         if (settings.begin("settings", false)) {
           if (!settings.putInt(keys[selectedSetting], settingValue(selectedSetting)))
@@ -490,7 +486,6 @@ void setup() {
     setShakeSens = constrain(settings.getInt("shakeSens", 5), 1, 10);
     setPlayback = constrain(settings.getInt("playback", 0), 0, 1);
     setSleep = constrain(settings.getInt("sleep", 2), 0, 5);
-    setShakeWake = constrain(settings.getInt("wake", 1), 0, 1);
     settings.end();
   }
   gfx->begin();
