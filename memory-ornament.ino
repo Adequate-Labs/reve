@@ -480,6 +480,7 @@ void setup() {
   Serial.begin(115200);
   powerCheckEscalation();   // timer wake -> full power off, never returns
   Serial.printf("Wake cause: %d\n", esp_sleep_get_wakeup_cause());
+  powerVerifyMotionWake();  // WoM bump without a real shake -> re-sleep
   uint32_t bootWait = millis() + 2000;
   while (millis() < bootWait) {   // catch Improv probes sent right after flashing
     improvPoll();

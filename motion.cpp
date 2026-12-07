@@ -23,7 +23,7 @@ void motionSetSensitivity(int sens) {
   // sens 1 (vigorous shake) -> 1000 mg held for 1 s; sens 10 -> 100 mg, 100 ms
   sens = constrain(sens, 1, 10);
   shakeThresholdMg = map(sens, 1, 10, 1000, 100);
-  shakeHoldMs = map(sens, 1, 10, 1000, 100);
+  shakeHoldMs = map(sens, 1, 10, 5000, 500);
 }
 
 bool motionArmWakeOnMotion() {
@@ -34,24 +34,44 @@ bool motionArmWakeOnMotion() {
     SensorQMI8658::ACC_ODR_LOWPOWER_128Hz, SensorQMI8658::INTERRUPT_PIN_2) == 0;
 }
 
-bool motionShakeDetected() {
-  static float avg = 0;
-  static bool seeded = false;
-  static uint32_t lastFire = 0;
-  uint32_t now = millis();
-  if (!motionReady || now - lastFire < REFRACT_MS) return false;
+// Shared shake-sustained check for the wake verifier: true once deviation
+// has stayed over shakeThresholdMg for holdMs.
+static bool shakeSustained(float &avg, uint32_t &overSince, uint32_t holdMs) {
   float x, y, z;
   if (!motion.getAccelerometer(x, y, z)) return false;
-  float mag = sqrtf(x * x + y * y + z * z);   // g; ~1.0 when still
-  if (!seeded) { avg = mag; seeded = true; }
+  float mag = sqrtf(x * x + y * y + z * z);
+  if (!avg) { avg = mag; return false; }
   float dev = fabsf(mag - avg);
-  avg += (mag - avg) * 0.1f;                  // slow follow: deviation = shake
-  // Deviation must stay over threshold for shakeHoldMs — brief bumps
-  // (setting the ornament down, a knee bounce) never qualify.
-  static uint32_t overSince = 0;
+  avg += (mag - avg) * 0.1f;
+  uint32_t now = millis();
   if (dev * 1000 <= shakeThresholdMg) { overSince = 0; return false; }
   if (!overSince) { overSince = now; return false; }
-  if (now - overSince < (uint32_t)shakeHoldMs) return false;
+  return now - overSince >= holdMs;
+}
+
+bool motionVerifyShake() {
+  if (!motionReady) return false;
+  // Cap the required hold so verification can't stall a wake for seconds.
+  uint32_t holdMs = min((uint32_t)shakeHoldMs, 400UL);
+  uint32_t deadline = millis() + holdMs + 1500;
+  float avg = 0;
+  uint32_t overSince = 0;
+  while (millis() < deadline) {
+    if (shakeSustained(avg, overSince, holdMs)) return true;
+    delay(5);
+  }
+  return false;
+}
+
+bool motionShakeDetected() {
+  static float avg = 0;
+  static uint32_t overSince = 0;
+  static uint32_t lastFire = 0;
+  uint32_t now = millis();
+  // Deviation must stay over threshold for shakeHoldMs — brief bumps
+  // (setting the ornament down, a knee bounce) never qualify.
+  if (!motionReady || now - lastFire < REFRACT_MS) return false;
+  if (!shakeSustained(avg, overSince, shakeHoldMs)) return false;
   overSince = 0;
   lastFire = now;
   return true;

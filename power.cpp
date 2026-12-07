@@ -3,6 +3,7 @@
 #include <Wire.h>
 #include <WiFi.h>
 #include <esp_sleep.h>
+#include <Preferences.h>
 #include "pin_config.h"
 #include "XPowersLib.h"
 #include "video.h"
@@ -35,16 +36,40 @@ void powerCheckEscalation() {
   esp_deep_sleep_start();      // fallback: still better than staying awake
 }
 
-void powerSleep(bool shakeWake) {
-  transferShutdown();
-  videoStop();
+// Re-enter chip sleep with the same wake sources as powerSleep.
+static void sleepAgain(bool shakeWake) {
   uint64_t pins = WAKE_BOOT_PIN;
-  // WoM drives INT2 low on motion (initial pin value is high), matching
-  // the BOOT button's low-on-press level for ANY_LOW.
   if (shakeWake && motionArmWakeOnMotion()) pins |= WAKE_MOTION_PIN;
   esp_sleep_enable_ext1_wakeup(pins, ESP_EXT1_WAKEUP_ANY_LOW);
   esp_sleep_enable_timer_wakeup(ESCALATE_US);
-  Serial.println("Entering sleep");
   Serial.flush();
   esp_deep_sleep_start();
+}
+
+// WoM fires on any bump — its threshold byte maxes at 255 mg and it has
+// no duration concept. So after a motion wake, prove a real shake is
+// still happening before committing to a full boot; otherwise re-sleep
+// (display was never initialized, so nothing flickers).
+void powerVerifyMotionWake() {
+  if (esp_sleep_get_wakeup_cause() != ESP_SLEEP_WAKEUP_EXT1) return;
+  if (!(esp_sleep_get_ext1_wakeup_status() & WAKE_MOTION_PIN)) return;
+  Wire.begin(IIC_SDA, IIC_SCL);
+  Wire.setTimeOut(20);
+  motionSetup();
+  Preferences prefs;
+  prefs.begin("settings", true);
+  motionSetSensitivity(prefs.getInt("shakeSens", 5));
+  prefs.end();
+  if (motionVerifyShake()) return;
+  Serial.println("Motion wake without sustained shake - back to sleep");
+  sleepAgain(true);
+}
+
+void powerSleep(bool shakeWake) {
+  transferShutdown();
+  videoStop();
+  // WoM drives INT2 low on motion (initial pin value is high), matching
+  // the BOOT button's low-on-press level for ANY_LOW.
+  Serial.println("Entering sleep");
+  sleepAgain(shakeWake);
 }

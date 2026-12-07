@@ -115,6 +115,15 @@ low-on-press level). If arming fails or the setting is Off, only the button
 wake and escalation timer are armed. (INT1 goes to the TCA9554 expander —
 INT2 must be used.)
 
+**WoM is a coarse trigger, not a gate.** Its threshold register is one byte
+(max 255 mg) with no duration concept, so any bump wakes the chip. The real
+filter is `powerVerifyMotionWake()`, run early in `setup()` before the
+display initializes: on a GPIO21 ext1 wake it re-inits the accelerometer
+and demands sustained over-threshold motion (the saved sensitivity, hold
+capped at 400 ms) via `motionVerifyShake()`. A bump produces nothing
+sustained, so the chip re-arms WoM and drops back into deep sleep within
+~2 s — the screen never comes on.
+
 ### Still open
 
 - Verify on hardware that the IMU stays powered during chip sleep (AXP2101
