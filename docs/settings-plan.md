@@ -8,7 +8,8 @@ The sketch owns settings screens, previews, and persistence in `Preferences`
 - Brightness uses integer key `settings/brightness`, range 1-10. It is applied
   at startup and previewed live while editing; cancel restores saved brightness.
 - Shake sensitivity uses `settings/shakeSens`, range 1-10, default 5. Its preview
-  never changes brightness. Shake detection and threshold mapping are not yet implemented.
+  never changes brightness. Saved values are pushed to the motion module via
+  `motionSetSensitivity()` (see feature 4).
 - Both dials open at the saved value. Taps nudge the preview (top -1, bottom
   +1); hold top to save, hold bottom to cancel.
 
@@ -58,11 +59,12 @@ owns the flag.
 
 ## Implemented: auto sleep (sleep timer)
 
-Options: 5 min / 30 min (default) / 1 hour / 1 day / Never, persisted as
-`settings/sleep` (index into `SLEEP_OPTS`/`SLEEP_MS`).
+Options: 30 sec / 5 min / 30 min (default) / 1 hour / 1 day / Never, persisted
+as `settings/sleep` (index into `SLEEP_OPTS`/`SLEEP_MS`).
 
-- `lastActivityMs` resets on every debounced button change and is held fresh
-  while `screen == TRANSFER` so uploads are never interrupted.
+- `lastActivityMs` resets on every debounced button change and every
+  detected shake, and is held fresh while `screen == TRANSFER` so uploads
+  are never interrupted.
 - When `millis() - lastActivityMs` exceeds the timeout: `gfx->displayOff()`
   (CO5300 DISPOFF + SLPIN), then `powerSleep()` in `power.cpp`:
   `transferShutdown()` (server stop + WiFi off), `videoStop()` (worker exits
@@ -73,9 +75,9 @@ Options: 5 min / 30 min (default) / 1 hour / 1 day / Never, persisted as
   tested and RAISED draw (~4.3 → ~7.4 mA) — powered MCU/I2C lines feed the
   half-dead chips and can't be isolated. VCC3V3 peripherals (SD, codec)
   set the ~4.3 mA floor.
-- Wake source: `ext1` on GPIO0 (BOOT, low). A wake is a reset; `setup()`
-  reinitializes everything — no resume logic.
-- Shake-to-wake (GPIO21/QMI8658 WoM) is NOT armed yet — see feature 2.
+- Wake sources: `ext1` on GPIO0 (BOOT, low) plus GPIO21 when shake-to-wake
+  is armed (see feature 2). A wake is a reset; `setup()` reinitializes
+  everything — no resume logic.
 
 ### Escalation to "deep sleep" (full power off)
 
@@ -99,19 +101,23 @@ Sleep also arms `esp_sleep_enable_timer_wakeup` for 3 days
   deep sleep (full off) 1.2 mA (meter floor) → ~13 h playback, ~10.5 days
   asleep, ~38 days off on 1100 mAh. See [power.md](power.md).
 
-## 2. Shake to wake (default on)
+## Implemented: shake to wake (default on)
 
-**Feasibility: yes, appears possible from deep sleep.** The board's QMI8658
-IMU supports wake-on-motion: it can be configured to assert its INT2 pin when
-acceleration exceeds a threshold, and INT2 is routed directly to **GPIO21**,
-which is an RTC-capable GPIO usable as an `ext1` wake source. (INT1 goes to
-the TCA9554 expander instead — use INT2.) Caveats to verify on hardware:
-the IMU must stay powered during deep sleep (AXP2101 rail config), and WoM
-needs the accel running at low ODR so it draws little current.
+The "Shake to wake" enum row is persisted as `settings/wake` (0/1). When On,
+`powerSleep(true)` calls `motionArmWakeOnMotion()` before chip sleep:
+SensorLib `configWakeOnMotion()` resets the QMI8658 into WoM mode (accel at
+low-power 128 Hz) on **INT2**, which is routed to RTC-capable **GPIO21**;
+the WoM threshold comes from the shake-sensitivity mapping (feature 4).
+GPIO21 joins GPIO0 in the `ext1` wake mask under `ESP_EXT1_WAKEUP_ANY_LOW`
+(the WoM interrupt idles high and drives low on motion, matching BOOT's
+low-on-press level). If arming fails or the setting is Off, only the button
+wake and escalation timer are armed. (INT1 goes to the TCA9554 expander —
+INT2 must be used.)
 
-Implementation: before `esp_deep_sleep_start()`, configure QMI8658 wake-on-
-motion (SensorLib `SensorQMI8658` exposes WoM / `enableINT` style APIs) mapped
-to INT2, then enable ext1 wake on GPIO21.
+### Still open
+
+- Verify on hardware that the IMU stays powered during chip sleep (AXP2101
+  rail config) so wake-on-motion actually fires.
 
 ## 3. Shake video control (Random / Next / Off)
 
@@ -126,8 +132,19 @@ to INT2, then enable ext1 wake on GPIO21.
   (`millis() < ~3s` after boot, and never outside PLAYBACK), per requirement
   that wake-shakes must not switch videos.
 
-## 4. Shake sensitivity threshold (slider already implemented)
+## Implemented: shake sensitivity threshold
 
-- Map the saved 1-10 value to the shake-detection threshold from feature 3 (e.g.
-  higher value = lower g-threshold). Pick the mapping empirically on hardware;
-  log raw accel deltas over Serial while tuning.
+`motionSetSensitivity(1..10)` maps the saved dial value to a milli-g
+threshold: sensitivity 1 → 240 mg, 10 → 60 mg (`shakeThresholdMg` in
+`motion.cpp`). The same threshold feeds both consumers:
+
+- **Awake shake detection** (`motionShakeDetected()`): polls the
+  accelerometer each loop, tracks a slow-moving average magnitude, and
+  fires when the deviation exceeds the threshold (500 ms refractory). The
+  sketch treats a fired shake as activity (`lastActivityMs` reset) — it
+  does not switch videos; that is feature 3, still open.
+- **Wake-on-motion arming**: passed to `configWakeOnMotion()` as its
+  1 mg-resolution threshold byte.
+
+Tune the mapping on hardware if shakes feel too twitchy or too dead;
+`Serial` logging of `dev` is the way to calibrate.

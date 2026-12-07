@@ -22,7 +22,8 @@ USB power.
 power; darker videos and lower brightness last longer.
 
 **Asleep** — after the Auto sleep timeout (Settings → Auto sleep), the
-system goes into sleep mode. A quick tap of the bottom button wakes it up.
+system goes into sleep mode. A quick tap of the bottom button — or a shake,
+if "Shake to wake" is on in Settings — wakes it up.
 
 **Deep sleep** — if the ornament stays asleep for 3 days, it gives up
 waiting and cuts its own power completely. In this state nothing is

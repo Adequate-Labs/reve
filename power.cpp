@@ -7,11 +7,13 @@
 #include "XPowersLib.h"
 #include "video.h"
 #include "transfer.h"
+#include "motion.h"
 
 // After this long asleep, wake briefly and shut down via the PMU
 // ("deep sleep": full power off, only PWR button or USB revives).
 static const uint64_t ESCALATE_US = 3ULL * 24 * 3600 * 1000000;  // 3 days
 static const uint64_t WAKE_BOOT_PIN = 1ULL << 0;                 // GPIO0, low
+static const uint64_t WAKE_MOTION_PIN = 1ULL << 21;              // QMI8658 INT2
 
 static XPowersPMU pmu;
 
@@ -33,10 +35,14 @@ void powerCheckEscalation() {
   esp_deep_sleep_start();      // fallback: still better than staying awake
 }
 
-void powerSleep() {
+void powerSleep(bool shakeWake) {
   transferShutdown();
   videoStop();
-  esp_sleep_enable_ext1_wakeup(WAKE_BOOT_PIN, ESP_EXT1_WAKEUP_ANY_LOW);
+  uint64_t pins = WAKE_BOOT_PIN;
+  // WoM drives INT2 low on motion (initial pin value is high), matching
+  // the BOOT button's low-on-press level for ANY_LOW.
+  if (shakeWake && motionArmWakeOnMotion()) pins |= WAKE_MOTION_PIN;
+  esp_sleep_enable_ext1_wakeup(pins, ESP_EXT1_WAKEUP_ANY_LOW);
   esp_sleep_enable_timer_wakeup(ESCALATE_US);
   Serial.println("Entering sleep");
   Serial.flush();

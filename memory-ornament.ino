@@ -39,7 +39,7 @@ static const uint8_t PWR_MASK = 1 << 4;
 static const uint32_t DEBOUNCE_MS = 30, HOLD_MS = 700;
 static uint32_t lastActivityMs = 0;
 // ms per SLEEP_OPTS entry; 0 = never sleep
-static const uint32_t SLEEP_MS[] = {5UL*60*1000, 30UL*60*1000, 60UL*60*1000, 24UL*60*60*1000, 0};
+static const uint32_t SLEEP_MS[] = {30UL*1000, 5UL*60*1000, 30UL*60*1000, 60UL*60*1000, 24UL*60*60*1000, 0};
 
 struct Button {
   bool raw = false, down = false, handled = false;
@@ -68,6 +68,7 @@ void saveDialValue() {
   if (settings.putInt(key, editValue)) saved = editValue;
   else Serial.println("Could not save dial setting");
   settings.end();
+  if (selectedSetting == 5) motionSetSensitivity(setShakeSens);
 }
 
 int readExpander(uint8_t reg) {
@@ -226,12 +227,12 @@ void drawVideos() {
   ui->flush();
 }
 
-const char *SLEEP_OPTS[] = {"5 min", "30 min", "1 hour", "1 day", "Never"};
+const char *SLEEP_OPTS[] = {"30 sec", "5 min", "30 min", "1 hour", "1 day", "Never"};
 const char *SHAKE_OPTS[] = {"Random", "Next", "Off"};
 const char *PLAY_OPTS[] = {"Slideshow", "Manual"};
 const char *WAKE_OPTS[] = {"Off", "On"};
 const char **OPT_LISTS[] = {NULL, PLAY_OPTS, SLEEP_OPTS, WAKE_OPTS, SHAKE_OPTS, NULL};
-const int OPT_COUNTS[] = {0, 2, 5, 2, 3, 0};
+const int OPT_COUNTS[] = {0, 2, 6, 2, 3, 0};
 
 int settingValue(int i) {
   switch (i) {
@@ -387,15 +388,13 @@ void buttonAction(int i, bool held) {
       if (held) {
         if (i == 0) {
           setSettingValue(selectedSetting, optSel);
-          if (selectedSetting == 1 || selectedSetting == 2) {
-            if (selectedSetting == 1) videoSlideshow(setPlayback == 0);
-            Preferences settings;
-            if (settings.begin("settings", false)) {
-              const char *key = selectedSetting == 1 ? "playback" : "sleep";
-              int value = selectedSetting == 1 ? setPlayback : setSleep;
-              if (!settings.putInt(key, value)) Serial.println("Could not save setting");
-              settings.end();
-            }
+          if (selectedSetting == 1) videoSlideshow(setPlayback == 0);
+          const char *keys[] = {NULL, "playback", "sleep", "wake", "shakeVideo"};
+          Preferences settings;
+          if (settings.begin("settings", false)) {
+            if (!settings.putInt(keys[selectedSetting], settingValue(selectedSetting)))
+              Serial.println("Could not save setting");
+            settings.end();
           }
         }
         editingOpt = false;
@@ -484,7 +483,8 @@ void setup() {
     setBright = constrain(settings.getInt("brightness", 8), 1, 10);
     setShakeSens = constrain(settings.getInt("shakeSens", 5), 1, 10);
     setPlayback = constrain(settings.getInt("playback", 0), 0, 1);
-    setSleep = constrain(settings.getInt("sleep", 1), 0, 4);
+    setSleep = constrain(settings.getInt("sleep", 2), 0, 5);
+    setShakeWake = constrain(settings.getInt("wake", 1), 0, 1);
     settings.end();
   }
   gfx->begin();
@@ -494,6 +494,7 @@ void setup() {
   if (!ui->begin(GFX_SKIP_OUTPUT_BEGIN)) Serial.println("Canvas alloc failed");
   setupButtons();
   motionSetup();
+  motionSetSensitivity(setShakeSens);
 
   videoSetup(*gfx, improvPoll, transferActive);
   videoSlideshow(setPlayback == 0);
@@ -508,10 +509,11 @@ void loop() {
     delay(1);
     return;
   }
-  uint32_t limit = SLEEP_MS[constrain(setSleep, 0, 4)];
+  if (motionShakeDetected()) lastActivityMs = millis();  // shakes count as activity
+  uint32_t limit = SLEEP_MS[constrain(setSleep, 0, 5)];
   if (limit && millis() - lastActivityMs >= limit) {
     gfx->displayOff();
-    powerSleep();                       // never returns
+    powerSleep(setShakeWake == 1);      // never returns
   }
   videoPoll(screen == PLAYBACK);
 }

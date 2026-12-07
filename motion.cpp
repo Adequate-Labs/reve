@@ -6,6 +6,8 @@
 
 static SensorQMI8658 motion;
 static bool motionReady = false;
+static int shakeThresholdMg = 200;   // updated by motionSetSensitivity
+static const uint32_t REFRACT_MS = 500;
 
 void motionSetup() {
   if (motion.begin(Wire, QMI8658_L_SLAVE_ADDRESS, IIC_SDA, IIC_SCL)) {
@@ -14,4 +16,31 @@ void motionSetup() {
       && motion.enableAccelerometer();
   }
   if (!motionReady) Serial.println("Motion setup failed - shake detection unavailable");
+}
+
+void motionSetSensitivity(int sens) {
+  // sens 1 (least sensitive) -> 240 mg, sens 10 -> 60 mg
+  shakeThresholdMg = map(constrain(sens, 1, 10), 1, 10, 240, 60);
+}
+
+bool motionArmWakeOnMotion() {
+  if (!motionReady) return false;
+  return motion.configWakeOnMotion(shakeThresholdMg,
+    SensorQMI8658::ACC_ODR_LOWPOWER_128Hz, SensorQMI8658::INTERRUPT_PIN_2) == 0;
+}
+
+bool motionShakeDetected() {
+  static float avg = 0;
+  static bool seeded = false;
+  static uint32_t lastFire = 0;
+  uint32_t now = millis();
+  if (!motionReady || now - lastFire < REFRACT_MS) return false;
+  float x, y, z;
+  if (!motion.getAccelerometer(x, y, z)) return false;
+  float mag = sqrtf(x * x + y * y + z * z);   // g; ~1.0 when still
+  if (!seeded) { avg = mag; seeded = true; }
+  float dev = fabsf(mag - avg);
+  avg += (mag - avg) * 0.1f;                  // slow follow: deviation = shake
+  if (dev * 1000 > shakeThresholdMg) { lastFire = now; return true; }
+  return false;
 }
