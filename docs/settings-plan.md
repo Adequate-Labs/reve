@@ -137,8 +137,8 @@ INT2 must be used.)
 
 `motionSetSensitivity(1..10)` maps the saved dial value to two knobs:
 a milli-g threshold (1 → 1000 mg, 10 → 100 mg; `shakeThresholdMg` in
-`motion.cpp`) and a required over-threshold duration (1 → 400 ms,
-10 → 40 ms; `shakeHoldMs`):
+`motion.cpp`) and a required over-threshold duration (1 → 1000 ms,
+10 → 100 ms; `shakeHoldMs`):
 
 - **Awake shake detection** (`motionShakeDetected()`): polls the
   accelerometer each loop, tracks a slow-moving average magnitude, and
