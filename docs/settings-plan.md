@@ -120,9 +120,11 @@ INT2 must be used.)
 filter is `powerVerifyMotionWake()`, run early in `setup()` before the
 display initializes: on a GPIO21 ext1 wake it re-inits the accelerometer
 and demands sustained over-threshold motion (the saved sensitivity, hold
-capped at 400 ms) via `motionVerifyShake()`. A bump produces nothing
+capped at 250 ms) via `motionVerifyShake()`. A bump produces nothing
 sustained, so the chip re-arms WoM and drops back into deep sleep within
-~2 s — the screen never comes on.
+~3 s — the screen never comes on. The user-facing contract: keep shaking
+until the screen lights; the ~1 s boot means the verifier mostly sees the
+tail of a shake, which is why the required hold is short.
 
 ### Still open
 

@@ -23,7 +23,7 @@ void motionSetSensitivity(int sens) {
   // sens 1 (vigorous shake) -> 1000 mg held for 1 s; sens 10 -> 100 mg, 100 ms
   sens = constrain(sens, 1, 10);
   shakeThresholdMg = map(sens, 1, 10, 1000, 100);
-  shakeHoldMs = map(sens, 1, 10, 5000, 500);
+  shakeHoldMs = map(sens, 1, 10, 1000, 100);
 }
 
 bool motionArmWakeOnMotion() {
@@ -51,9 +51,11 @@ static bool shakeSustained(float &avg, uint32_t &overSince, uint32_t holdMs) {
 
 bool motionVerifyShake() {
   if (!motionReady) return false;
-  // Cap the required hold so verification can't stall a wake for seconds.
-  uint32_t holdMs = min((uint32_t)shakeHoldMs, 400UL);
-  uint32_t deadline = millis() + holdMs + 1500;
+  // The triggering shake may already be tailing off when sampling starts
+  // (~1 s of boot happens first), so ask for a short sustained burst and
+  // watch for a generous window — a bump produces neither.
+  uint32_t holdMs = min((uint32_t)shakeHoldMs, 250UL);
+  uint32_t deadline = millis() + holdMs + 3000;
   float avg = 0;
   uint32_t overSince = 0;
   while (millis() < deadline) {

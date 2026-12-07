@@ -11,8 +11,8 @@ void motionSetSensitivity(int sens);
 bool motionShakeDetected();
 
 // Verify a WoM wake was a real shake: after boot, sample the accelerometer
-// until the deviation stays over the threshold for a while (hold capped at
-// 400 ms so the check stays quick). False if nothing sustained shows up.
+// for ~3 s until the deviation stays over the threshold for a sustained
+// burst (hold capped at 250 ms). False if nothing sustained shows up.
 bool motionVerifyShake();
 
 // Put the QMI8658 into wake-on-motion mode: it resets the sensor, keeps
