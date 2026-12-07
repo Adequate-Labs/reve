@@ -20,9 +20,9 @@ void motionSetup() {
 }
 
 void motionSetSensitivity(int sens) {
-  // sens 1 (vigorous shake) -> 1600 mg held for 400 ms; sens 10 -> 200 mg, 40 ms
+  // sens 1 (vigorous shake) -> 1000 mg held for 400 ms; sens 10 -> 100 mg, 40 ms
   sens = constrain(sens, 1, 10);
-  shakeThresholdMg = map(sens, 1, 10, 1600, 200);
+  shakeThresholdMg = map(sens, 1, 10, 1000, 100);
   shakeHoldMs = map(sens, 1, 10, 400, 40);
 }
 

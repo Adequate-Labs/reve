@@ -136,7 +136,7 @@ INT2 must be used.)
 ## Implemented: shake sensitivity threshold
 
 `motionSetSensitivity(1..10)` maps the saved dial value to two knobs:
-a milli-g threshold (1 → 1600 mg, 10 → 200 mg; `shakeThresholdMg` in
+a milli-g threshold (1 → 1000 mg, 10 → 100 mg; `shakeThresholdMg` in
 `motion.cpp`) and a required over-threshold duration (1 → 400 ms,
 10 → 40 ms; `shakeHoldMs`):
 
