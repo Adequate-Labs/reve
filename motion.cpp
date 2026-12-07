@@ -19,8 +19,8 @@ void motionSetup() {
 }
 
 void motionSetSensitivity(int sens) {
-  // sens 1 (least sensitive) -> 240 mg, sens 10 -> 60 mg
-  shakeThresholdMg = map(constrain(sens, 1, 10), 1, 10, 240, 60);
+  // sens 1 (least sensitive) -> 300 mg, sens 10 -> 100 mg
+  shakeThresholdMg = map(constrain(sens, 1, 10), 1, 10, 300, 100);
 }
 
 bool motionArmWakeOnMotion() {
