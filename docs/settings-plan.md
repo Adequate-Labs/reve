@@ -136,7 +136,8 @@ INT2 must be used.)
 ## Implemented: shake sensitivity threshold
 
 `motionSetSensitivity(1..10)` maps the saved dial value to a milli-g
-threshold: sensitivity 1 → 300 mg, 10 → 100 mg (`shakeThresholdMg` in
+threshold: sensitivity 1 → 1600 mg (vigorous shake), 10 → 200 mg
+(`shakeThresholdMg` in
 `motion.cpp`). The same threshold feeds both consumers:
 
 - **Awake shake detection** (`motionShakeDetected()`): polls the
@@ -144,8 +145,9 @@ threshold: sensitivity 1 → 300 mg, 10 → 100 mg (`shakeThresholdMg` in
   fires when the deviation exceeds the threshold (500 ms refractory). The
   sketch treats a fired shake as activity (`lastActivityMs` reset) — it
   does not switch videos; that is feature 3, still open.
-- **Wake-on-motion arming**: passed to `configWakeOnMotion()` as its
-  1 mg-resolution threshold byte.
+- **Wake-on-motion arming**: clamped to 255 mg — `configWakeOnMotion()`
+  takes a single threshold byte, so WoM is always "any real motion wakes"
+  regardless of the dial; sensitivity only shapes the awake detector.
 
 Tune the mapping on hardware if shakes feel too twitchy or too dead;
 `Serial` logging of `dev` is the way to calibrate.

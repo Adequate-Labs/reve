@@ -19,13 +19,15 @@ void motionSetup() {
 }
 
 void motionSetSensitivity(int sens) {
-  // sens 1 (least sensitive) -> 300 mg, sens 10 -> 100 mg
-  shakeThresholdMg = map(constrain(sens, 1, 10), 1, 10, 300, 100);
+  // sens 1 (vigorous shake) -> 1600 mg, sens 10 -> 200 mg
+  shakeThresholdMg = map(constrain(sens, 1, 10), 1, 10, 1600, 200);
 }
 
 bool motionArmWakeOnMotion() {
   if (!motionReady) return false;
-  return motion.configWakeOnMotion(shakeThresholdMg,
+  // WoM threshold is a single byte of mg (max 255) — the hardware can't
+  // demand a vigorous shake, so clamp rather than overflow.
+  return motion.configWakeOnMotion(min(shakeThresholdMg, 255),
     SensorQMI8658::ACC_ODR_LOWPOWER_128Hz, SensorQMI8658::INTERRUPT_PIN_2) == 0;
 }
 
