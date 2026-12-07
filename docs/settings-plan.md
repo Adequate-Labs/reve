@@ -135,14 +135,16 @@ INT2 must be used.)
 
 ## Implemented: shake sensitivity threshold
 
-`motionSetSensitivity(1..10)` maps the saved dial value to a milli-g
-threshold: sensitivity 1 → 1600 mg (vigorous shake), 10 → 200 mg
-(`shakeThresholdMg` in
-`motion.cpp`). The same threshold feeds both consumers:
+`motionSetSensitivity(1..10)` maps the saved dial value to two knobs:
+a milli-g threshold (1 → 1600 mg, 10 → 200 mg; `shakeThresholdMg` in
+`motion.cpp`) and a required over-threshold duration (1 → 400 ms,
+10 → 40 ms; `shakeHoldMs`):
 
 - **Awake shake detection** (`motionShakeDetected()`): polls the
   accelerometer each loop, tracks a slow-moving average magnitude, and
-  fires when the deviation exceeds the threshold (500 ms refractory). The
+  fires only when the deviation stays over threshold for the full hold
+  duration (500 ms refractory), so single jolts and knee bounces don't
+  count. The
   sketch treats a fired shake as activity (`lastActivityMs` reset) — it
   does not switch videos; that is feature 3, still open.
 - **Wake-on-motion arming**: clamped to 255 mg — `configWakeOnMotion()`

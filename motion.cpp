@@ -7,6 +7,7 @@
 static SensorQMI8658 motion;
 static bool motionReady = false;
 static int shakeThresholdMg = 200;   // updated by motionSetSensitivity
+static int shakeHoldMs = 200;        // how long deviation must stay over threshold
 static const uint32_t REFRACT_MS = 500;
 
 void motionSetup() {
@@ -19,8 +20,10 @@ void motionSetup() {
 }
 
 void motionSetSensitivity(int sens) {
-  // sens 1 (vigorous shake) -> 1600 mg, sens 10 -> 200 mg
-  shakeThresholdMg = map(constrain(sens, 1, 10), 1, 10, 1600, 200);
+  // sens 1 (vigorous shake) -> 1600 mg held for 400 ms; sens 10 -> 200 mg, 40 ms
+  sens = constrain(sens, 1, 10);
+  shakeThresholdMg = map(sens, 1, 10, 1600, 200);
+  shakeHoldMs = map(sens, 1, 10, 400, 40);
 }
 
 bool motionArmWakeOnMotion() {
@@ -43,6 +46,13 @@ bool motionShakeDetected() {
   if (!seeded) { avg = mag; seeded = true; }
   float dev = fabsf(mag - avg);
   avg += (mag - avg) * 0.1f;                  // slow follow: deviation = shake
-  if (dev * 1000 > shakeThresholdMg) { lastFire = now; return true; }
-  return false;
+  // Deviation must stay over threshold for shakeHoldMs — brief bumps
+  // (setting the ornament down, a knee bounce) never qualify.
+  static uint32_t overSince = 0;
+  if (dev * 1000 <= shakeThresholdMg) { overSince = 0; return false; }
+  if (!overSince) { overSince = now; return false; }
+  if (now - overSince < (uint32_t)shakeHoldMs) return false;
+  overSince = 0;
+  lastFire = now;
+  return true;
 }
