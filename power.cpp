@@ -17,12 +17,24 @@ static const uint64_t WAKE_BOOT_PIN = 1ULL << 0;                 // GPIO0, low
 static const uint64_t WAKE_MOTION_PIN = 1ULL << 21;              // QMI8658 INT2
 
 static XPowersPMU pmu;
+static bool pmuReady = false;
 
 static void pmuBegin() {
   Wire.begin(IIC_SDA, IIC_SCL);
-  if (!pmu.begin(Wire, AXP2101_SLAVE_ADDRESS, IIC_SDA, IIC_SCL)) {
-    Serial.println("PMU not found");
-  }
+  pmuReady = pmu.begin(Wire, AXP2101_SLAVE_ADDRESS, IIC_SDA, IIC_SCL);
+  if (!pmuReady) Serial.println("PMU not found");
+}
+
+void powerSetup() {
+  pmuBegin();
+}
+
+int powerBatteryPercent() {
+  return pmuReady ? pmu.getBatteryPercent() : -1;
+}
+
+bool powerCharging() {
+  return pmuReady && pmu.isCharging();
 }
 
 void powerCheckEscalation() {

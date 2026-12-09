@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Memory Ornament — Battery indicator studies</title>
+<style>
+  :root{
+    --ivory:#eef0e9; --card:#fbfbf8; --sage:#aac9a6; --sage-dim:#d5e4d2;
+    --ink:#31402f; --muted:#8b9a88; --bezel:#2e3830; --line:#dfe5da;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ivory);color:var(--ink);
+    font-family:system-ui,"Segoe UI",sans-serif;max-width:1100px;padding:2.5rem 1.5rem 4rem}
+  .eyebrow{font-size:.72rem;letter-spacing:.28em;color:var(--muted);font-weight:600}
+  h1{font-size:2.4rem;margin:.4rem 0 .8rem;font-weight:650}
+  .lede{max-width:60ch;color:#5c6b5a;font-size:.95rem;line-height:1.55}
+  .rig{display:flex;gap:1.2rem;align-items:center;margin:1.6rem 0 .4rem;flex-wrap:wrap}
+  .rig label{font-size:.85rem;color:var(--muted);display:flex;align-items:center;gap:.5rem}
+  input[type=range]{accent-color:var(--ink)}
+  input[type=checkbox]{accent-color:var(--ink)}
+  .hint{font-size:.85rem;color:var(--muted)}
+  section{margin-top:2.5rem}
+  h2{font-size:1.15rem;display:flex;align-items:center;gap:.6rem;margin:0 0 1.2rem}
+  .badge{font-size:.68rem;background:var(--sage-dim);color:#4c6a48;border-radius:999px;
+    padding:.15rem .7rem;font-weight:600;letter-spacing:.04em}
+  .stage{display:flex;gap:2.5rem;align-items:flex-start;flex-wrap:wrap}
+  .watch{position:relative;width:340px;height:340px;flex:0 0 auto}
+  .bezel{position:absolute;inset:0;border-radius:50%;background:var(--bezel);
+    box-shadow:0 12px 30px rgba(50,70,50,.25)}
+  .nub{position:absolute;width:10px;height:26px;background:var(--bezel);border-radius:4px;right:-4px}
+  .nub.top{top:72px}.nub.bot{top:240px}
+  canvas{position:absolute;inset:11px;width:318px;height:318px;border-radius:50%}
+  .note{font-size:.8rem;color:var(--muted);max-width:52ch;margin-top:1rem;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="eyebrow">MEMORY ORNAMENT / INTERACTION STUDIES</div>
+<h1>A small battery readout for Settings.</h1>
+<p class="lede">Three placements for a battery indicator that lives only on the Settings
+screen — playback and the menu stay clean. Drawn on a 466&times;466 canvas in firmware
+coordinates, so what you see maps directly onto <code>drawSettings()</code>. The level and
+charging state come from the AXP2101 power chip.</p>
+<div class="rig">
+  <label>Level <input type="range" id="level" min="0" max="100" value="72"> <span id="lvl">72%</span></label>
+  <label><input type="checkbox" id="chg"> Charging (USB)</label>
+  <span class="hint">Palette + layout per docs/ui-style.md</span>
+</div>
+
+<section><h2>A · Title corner <span class="badge">quiet icon</span></h2>
+  <div class="stage"><div class="watch">
+    <div class="bezel"></div><div class="nub top"></div><div class="nub bot"></div>
+    <canvas id="cA" width="466" height="466"></canvas>
+  </div>
+  <p class="note">A tiny battery glyph tucked right of the "Settings" title, percent inside
+  the title line. Cheapest to draw: ~10 fill calls. Blink on low? No — keeps the
+  "glanceable, not alarming" feel.</p></div>
+</section>
+
+<section><h2>B · Footer <span class="badge">centered pill</span></h2>
+  <div class="stage"><div class="watch">
+    <div class="bezel"></div><div class="nub top"></div><div class="nub bot"></div>
+    <canvas id="cB" width="466" height="466"></canvas>
+  </div>
+  <p class="note">Icon + percent centered in the dead space below the last row (~y=415),
+  where the round bezel still leaves room. Reads like a status line; easy to extend with
+  "Charging" text.</p></div>
+</section>
+
+<section><h2>C · Battery row <span class="badge">list-native</span></h2>
+  <div class="stage"><div class="watch">
+    <div class="bezel"></div><div class="nub top"></div><div class="nub bot"></div>
+    <canvas id="cC" width="466" height="466"></canvas>
+  </div>
+  <p class="note">A fifth, non-selectable row ("Battery") using the existing row layout —
+  value right-aligned like every other setting. Most consistent, but costs a row slot and
+  scrolls with the list.</p></div>
+</section>
+
+<script>
+// Firmware palette (RGB565 -> CSS, from docs/ui-style.md)
+const COL_BG='#e8eae0', COL_CARD='#ffffff', COL_ACCENT='#b0d5ac',
+      COL_TEXT='#333430', COL_MUTED='#8c8c8c',
+      COL_PROG='#4f9170', COL_PROGBG='#d1d7cc', COL_GLYPH='#37574a';
+
+const ROWS=[
+  ['Brightness','8'],
+  ['Playback','Slideshow'],
+  ['Auto sleep','30 min'],
+  ['Shake to play','Off'],
+];
+
+function rr(x,ctx,y,w,h,r,col){ctx.fillStyle=col;ctx.beginPath();
+  ctx.roundRect(x,y,w,h,r);ctx.fill();}
+function text(ctx,s,x,y,px,col,align='center'){
+  ctx.fillStyle=col;ctx.font=`700 ${px}px "Segoe UI",sans-serif`;
+  ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillText(s,x,y);}
+
+// Small battery glyph: rounded body + nub, fill proportional to level.
+// (x,y) = left edge of body, vertically centered on y.
+function battIcon(ctx,x,y,pct,chg,scale=1){
+  const w=26*scale,h=13*scale;
+  ctx.strokeStyle=COL_MUTED;ctx.lineWidth=2;
+  ctx.beginPath();ctx.roundRect(x,y-h/2,w,h,4*scale);ctx.stroke();
+  ctx.fillStyle=COL_MUTED;
+  ctx.beginPath();ctx.roundRect(x+w+1.5,y-2.5*scale,3*scale,5*scale,1.5);ctx.fill();
+  const fw=Math.max(0,(w-6)*(pct/100));
+  if(fw>0){ctx.fillStyle=pct<=20?COL_TEXT:COL_PROG;
+    ctx.beginPath();ctx.roundRect(x+3,y-h/2+3,fw,h-6,2*scale);ctx.fill();}
+  if(chg){ctx.strokeStyle=COL_GLYPH;ctx.lineWidth=1.8;ctx.beginPath();
+    ctx.moveTo(x+w/2+2*scale,y-4*scale);ctx.lineTo(x+w/2-2*scale,y+1*scale);
+    ctx.lineTo(x+w/2+1*scale,y+1*scale);ctx.lineTo(x+w/2-2*scale,y+5*scale);ctx.stroke();}
+}
+
+// Reproduce drawSettings(): title y=45, rows x=83 w=300 h=56 r=20 at y=90+i*62,
+// left chevrons, right-edge hold arcs + glyphs. extraRows appends non-interactive rows.
+function drawSettings(ctx,opts){
+  const {pct,chg,variant}=opts;
+  ctx.fillStyle=COL_BG;ctx.fillRect(0,0,466,466);
+  text(ctx,'Settings',233,45,26,COL_MUTED);
+
+  const rows=variant==='row'?ROWS.concat([['Battery','']]):ROWS;
+  rows.forEach((r,i)=>{
+    const y=90+i*62, sel=i===0;
+    rr(83,ctx,y,300,56,20,sel?COL_ACCENT:COL_CARD);
+    text(ctx,r[0],97,y+28,16,COL_TEXT,'left');
+    if(r[0]==='Battery'){
+      battIcon(ctx,300,y+28,pct,chg);
+      text(ctx,chg?'Charging':`${pct}%`,368,y+28,16,COL_MUTED,'right');
+    } else text(ctx,r[1],368,y+28,16,COL_MUTED,'right');
+  });
+
+  // left-margin chevrons (more rows below)
+  ctx.strokeStyle=COL_MUTED;ctx.lineWidth=2;ctx.lineCap='round';
+  for(let s=-1;s<=1;s++){ctx.beginPath();
+    ctx.moveTo(62+s,252);ctx.lineTo(68+s,258);ctx.lineTo(74+s,252);ctx.stroke();}
+
+  // right-edge hold arcs (r=216 dots -> continuous bar) + check/back glyphs
+  ctx.lineWidth=5;
+  ctx.strokeStyle=COL_PROGBG;
+  ctx.beginPath();ctx.arc(233,233,216,-41*Math.PI/180,-16*Math.PI/180);ctx.stroke();
+  ctx.beginPath();ctx.arc(233,233,216,16*Math.PI/180,41*Math.PI/180);ctx.stroke();
+  ctx.strokeStyle=COL_GLYPH;ctx.lineWidth=2.5;
+  ctx.beginPath();ctx.moveTo(398,135);ctx.lineTo(404,141);ctx.lineTo(414,128);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(410,325);ctx.lineTo(402,331);ctx.lineTo(410,337);
+  ctx.moveTo(402,331);ctx.lineTo(414,331);ctx.stroke();
+
+  // --- the indicator under test ---
+  if(variant==='corner'){
+    battIcon(ctx,318,45,pct,chg,0.85);
+    text(ctx,chg?'⚡':`${pct}%`,308,45,15,COL_MUTED,'right');
+  }
+  if(variant==='footer'){
+    const label=chg?'Charging':`${pct}%`;
+    ctx.font='700 15px "Segoe UI",sans-serif';
+    const tw=ctx.measureText(label).width;
+    const total=26+8+tw, x0=233-total/2, y=415;
+    battIcon(ctx,x0,y,pct,chg);
+    text(ctx,label,x0+26+8,y,15,COL_MUTED,'left');
+  }
+}
+
+const level=document.getElementById('level'), lvl=document.getElementById('lvl'),
+      chg=document.getElementById('chg');
+function redraw(){
+  const o={pct:+level.value,chg:chg.checked};
+  lvl.textContent=`${o.pct}%`;
+  [['cA','corner'],['cB','footer'],['cC','row']].forEach(([id,v])=>{
+    drawSettings(document.getElementById(id).getContext('2d'),{...o,variant:v});
+  });
+}
+level.addEventListener('input',redraw);
+chg.addEventListener('change',redraw);
+redraw();
+</script>
+</body>
+</html>

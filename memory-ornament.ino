@@ -321,6 +321,32 @@ void drawSettings() {
       ui->drawLine(68 + s, 258, 74 + s, 252, COL_MUTED);
     }
   }
+  // Battery footer: small icon + % centered in the empty space below the
+  // last row. Hidden when the PMU isn't answering (-1).
+  int battPct = powerBatteryPercent();
+  if (battPct >= 0) {
+    bool chg = powerCharging();
+    String label = chg ? "Charging" : String(constrain(battPct, 0, 100)) + "%";
+    int16_t x1, y1;
+    uint16_t w, h;
+    ui->setFont(&FreeSansBold10pt7b);
+    ui->setTextSize(1);
+    ui->getTextBounds(label, 0, 0, &x1, &y1, &w, &h);
+    int x = 233 - (26 + 8 + w) / 2, y = 415;   // center icon + gap + label
+    ui->drawRoundRect(x, y - 6, 26, 13, 4, COL_MUTED);
+    ui->fillRect(x + 27, y - 2, 3, 5, COL_MUTED);
+    int fillW = 20 * constrain(battPct, 0, 100) / 100;
+    if (fillW > 0)
+      ui->fillRoundRect(x + 3, y - 3, fillW, 7, 2, battPct <= 20 ? COL_TEXT : 0x4C8E);
+    if (chg) {                                  // thin lightning bolt, glyph style
+      for (int s = 0; s <= 1; s++) {
+        ui->drawLine(x + 15 + s, y - 4, x + 11 + s, y + 1, 0x32E9);
+        ui->drawLine(x + 11 + s, y + 1, x + 14 + s, y + 1, 0x32E9);
+        ui->drawLine(x + 14 + s, y + 1, x + 11 + s, y + 5, 0x32E9);
+      }
+    }
+    leftText(label.c_str(), x + 34, y, 1, COL_MUTED);
+  }
   drawMenuControls();
   ui->flush();
 }
@@ -494,6 +520,7 @@ void setup() {
   ui = new Arduino_Canvas(LCD_WIDTH, LCD_HEIGHT, gfx);
   if (!ui->begin(GFX_SKIP_OUTPUT_BEGIN)) Serial.println("Canvas alloc failed");
   setupButtons();
+  powerSetup();
   motionSetup();
   motionSetSensitivity(setShakeSens);
 
