@@ -19,6 +19,13 @@ static const uint64_t WAKE_MOTION_PIN = 1ULL << 21;              // QMI8658 INT2
 static XPowersPMU pmu;
 static bool pmuReady = false;
 
+// Survives deep sleep: counts consecutive motion wakes that failed
+// verification. A stuck/spurious INT2 would otherwise wake-loop the
+// chip and drain the battery — after MAX_FAILS, stop arming WoM so the
+// BOOT button stays a working wake source.
+static RTC_DATA_ATTR int motionWakeFails = 0;
+static const int MAX_MOTION_WAKE_FAILS = 5;
+
 static void pmuBegin() {
   Wire.begin(IIC_SDA, IIC_SCL);
   pmuReady = pmu.begin(Wire, AXP2101_SLAVE_ADDRESS, IIC_SDA, IIC_SCL);
@@ -64,7 +71,10 @@ static void sleepAgain(bool shakeWake) {
 // (display was never initialized, so nothing flickers).
 void powerVerifyMotionWake() {
   if (esp_sleep_get_wakeup_cause() != ESP_SLEEP_WAKEUP_EXT1) return;
-  if (!(esp_sleep_get_ext1_wakeup_status() & WAKE_MOTION_PIN)) return;
+  if (!(esp_sleep_get_ext1_wakeup_status() & WAKE_MOTION_PIN)) {
+    motionWakeFails = 0;   // button wake: real user intent
+    return;
+  }
   Wire.begin(IIC_SDA, IIC_SCL);
   Wire.setTimeOut(20);
   motionSetup();
@@ -72,9 +82,11 @@ void powerVerifyMotionWake() {
   prefs.begin("settings", true);
   motionSetSensitivity(prefs.getInt("shakeSens", 5));
   prefs.end();
-  if (motionVerifyShake()) return;
-  Serial.println("Motion wake without sustained shake - back to sleep");
-  sleepAgain(true);
+  if (motionVerifyShake()) { motionWakeFails = 0; return; }
+  motionWakeFails++;
+  Serial.printf("Motion wake #%d without real shake - back to sleep\n",
+                motionWakeFails);
+  sleepAgain(motionWakeFails < MAX_MOTION_WAKE_FAILS);
 }
 
 void powerSleep(bool shakeWake) {
@@ -82,6 +94,6 @@ void powerSleep(bool shakeWake) {
   videoStop();
   // WoM drives INT2 low on motion (initial pin value is high), matching
   // the BOOT button's low-on-press level for ANY_LOW.
-  Serial.println("Entering sleep");
+  Serial.printf("Entering sleep (%d%% battery)\n", powerBatteryPercent());
   sleepAgain(shakeWake);
 }

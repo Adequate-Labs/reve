@@ -20,13 +20,19 @@ void motionSetup() {
   if (!motionReady) Serial.println("Motion setup failed - shake detection unavailable");
 }
 
+// Per-dial tables: old "max" feel sits at 5, with headroom above.
+// sens 1 = vigorous shake only; sens 10 = hair trigger.
+static const int SENS_MG[10]  = {800, 450, 250, 140, 80, 64, 51, 41, 33, 26};
+static const int SENS_MS[10]  = {800, 450, 250, 140, 80, 64, 51, 41, 33, 26};
+static const int SENS_MM[10]  = {100, 70, 45, 30, 20, 16, 13, 10, 8, 7};
+
 void motionSetSensitivity(int sens) {
-  // sens 1 (vigorous shake) -> 800 mg held for 800 ms; sens 10 -> 80 mg, 80 ms.
-  // Same dial also scales the wake verifier's per-stroke travel: 6 cm -> 2 cm.
+  // Three knobs from one dial: deviation threshold (mg), required
+  // over-threshold time (ms), and wake-verifier travel per stroke (mm).
   sens = constrain(sens, 1, 10);
-  shakeThresholdMg = map(sens, 1, 10, 800, 80);
-  shakeHoldMs = map(sens, 1, 10, 800, 80);
-  shakeStrokeMm = map(sens, 1, 10, 60, 20);
+  shakeThresholdMg = SENS_MG[sens - 1];
+  shakeHoldMs = SENS_MS[sens - 1];
+  shakeStrokeMm = SENS_MM[sens - 1];
 }
 
 bool motionArmWakeOnMotion() {

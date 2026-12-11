@@ -332,7 +332,7 @@ void drawValueDial(const char *label, int val) {
 }
 
 void drawSettings() {
-  const char *labels[] = {"Brightness", "Playback", "Auto sleep", "Shake to play", "Shake wake", "Sensitivity"};
+  const char *labels[] = {"Brightness", "Playback", "Auto sleep", "Shake to play", "Shake wake", "Shake Sensitivity"};
   const char *values[] = {"", setPlayback ? "Manual" : "Slideshow", SLEEP_OPTS[setSleep],
                           SHAKE_OPTS[setShakeVideo], WAKE_OPTS[setShakeWake], ""};
   const int sliderVal[] = {setBright, 0, 0, 0, 0, setShakeSens};

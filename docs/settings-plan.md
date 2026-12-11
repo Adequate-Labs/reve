@@ -138,6 +138,12 @@ re-arms WoM and drops back into deep sleep within ~6 s — the screen never
 comes on. The user-facing contract: keep shaking until the screen lights;
 the ~1 s boot means the verifier mostly sees the tail of a shake.
 
+**Wake-storm guard:** consecutive unverified motion wakes are counted in
+RTC memory (`motionWakeFails`, survives deep sleep). After 5 in a row —
+e.g. a stuck INT2 wake-looping the chip — WoM stops being armed so the
+loop can't drain the battery; the BOOT button always still wakes. Any
+verified shake or button wake resets the count.
+
 ### Still open
 
 - Verify on hardware that the IMU stays powered during chip sleep (AXP2101
@@ -154,11 +160,12 @@ wake-shake can't change the video.
 
 ## Implemented: shake sensitivity threshold
 
-`motionSetSensitivity(1..10)` maps the saved dial value to three knobs:
-a milli-g threshold (1 → 800 mg, 10 → 80 mg; `shakeThresholdMg` in
-`motion.cpp`), a required over-threshold duration (1 → 800 ms,
-10 → 80 ms; `shakeHoldMs`), and the wake verifier's per-stroke travel
-(1 → 6 cm, 10 → 2 cm; `shakeStrokeMm`):
+`motionSetSensitivity(1..10)` looks the saved dial value up in three
+tables (`SENS_MG` / `SENS_MS` / `SENS_MM` in `motion.cpp`) so the old
+most-sensitive feel sits at the midpoint (5) with headroom above:
+deviation threshold (5 → 80 mg, 1 → 800 mg), over-threshold hold
+(same values in ms), and wake-verifier stroke travel (5 → 2 cm,
+1 → 10 cm):
 
 - **Awake shake detection** (`motionShakeDetected()`): polls the
   accelerometer each loop, tracks a slow-moving average magnitude, and
