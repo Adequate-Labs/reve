@@ -103,15 +103,17 @@ Sleep also arms `esp_sleep_enable_timer_wakeup` for 3 days
   deep sleep (full off) 1.2 mA (meter floor) → ~13 h playback, ~10.5 days
   asleep, ~38 days off on 1100 mAh. See [power.md](power.md).
 
-## Implemented: shake to wake — currently disabled in firmware
+## Implemented: shake to wake — re-enabled with stroke-based verification
 
-**Suspended:** `powerSleep()` is called with `false`, so WoM is never
-armed and only the BOOT button + escalation timer can wake. Whether the
-IMU stays powered in chip sleep (particularly on USB power) is
-unverified, and wake verification proved too fragile. The "Shake to
-wake" and "Shake sensitivity" menu rows are removed; the WoM arming and
-verify-on-wake code all remains — pass `true` to `powerSleep()` to
-re-enable.
+**Re-enabled:** `powerSleep(true)` arms WoM on every sleep. The earlier
+"deviation over threshold" verification was too fragile (small bumps
+passed), so `motionVerifyShake()` now gates on *travel*: it high-passes
+the accel to remove gravity, integrates to velocity and position (leaky
+integrators kill drift), and counts a **stroke** each time an axis's
+velocity reverses after ≥ 4 cm of travel. Wake requires ≥ 4 strokes
+inside a rolling 2 s window — a magic-8-ball shake. Bumps, set-downs,
+and single waves can't produce that. Sampling window is 6 s; a failed
+check re-arms WoM and re-sleeps.
 
 The design (kept for re-enabling): `settings/wake` (0/1). When On,
 `powerSleep(true)` calls `motionArmWakeOnMotion()` before chip sleep:
@@ -128,12 +130,11 @@ INT2 must be used.)
 (max 255 mg) with no duration concept, so any bump wakes the chip. The real
 filter is `powerVerifyMotionWake()`, run early in `setup()` before the
 display initializes: on a GPIO21 ext1 wake it re-inits the accelerometer
-and demands sustained over-threshold motion (the saved sensitivity, hold
-capped at 250 ms) via `motionVerifyShake()`. A bump produces nothing
-sustained, so the chip re-arms WoM and drops back into deep sleep within
-~3 s — the screen never comes on. The user-facing contract: keep shaking
-until the screen lights; the ~1 s boot means the verifier mostly sees the
-tail of a shake, which is why the required hold is short.
+and demands the stroke-based reciprocating shake described above via
+`motionVerifyShake()`. A bump produces no qualifying strokes, so the chip
+re-arms WoM and drops back into deep sleep within ~6 s — the screen never
+comes on. The user-facing contract: keep shaking until the screen lights;
+the ~1 s boot means the verifier mostly sees the tail of a shake.
 
 ### Still open
 

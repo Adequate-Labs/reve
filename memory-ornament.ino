@@ -546,10 +546,10 @@ void loop() {
   uint32_t limit = SLEEP_MS[constrain(setSleep, 0, 5)];
   if (limit && millis() - lastActivityMs >= limit) {
     gfx->displayOff();
-    // Shake-to-wake disabled for now: whether the IMU stays powered in
-    // chip sleep (esp. on USB) is unverified. Pass setShakeWake == 1 to
-    // re-enable — WoM arming + verify-on-wake code stays in place.
-    powerSleep(false);                  // never returns
+    // Shake-to-wake armed: WoM wakes on any bump, but
+    // powerVerifyMotionWake() re-sleeps unless a real reciprocating
+    // shake follows — keep shaking until the screen lights.
+    powerSleep(true);                   // never returns
   }
   videoPoll(screen == PLAYBACK);
 }

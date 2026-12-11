@@ -49,17 +49,55 @@ static bool shakeSustained(float &avg, uint32_t &overSince, uint32_t holdMs) {
   return now - overSince >= holdMs;
 }
 
+// Gate for a WoM wake: a real shake is reciprocating — several direction
+// reversals each covering real travel (like a magic 8 ball). Estimate
+// travel by double-integrating the dynamic accel; count a "stroke" when
+// an axis's velocity flips sign after >= STROKE_M of travel. Wake only
+// when NEED_STROKES land inside a rolling 2 s window, so bumps, being
+// set down, or a single wave never qualify.
+static const float STROKE_M = 0.04f;   // ~4 cm of travel per stroke
+static const int   NEED_STROKES = 4;
+static const uint32_t WINDOW_MS = 2000;
+static const float MIN_SPEED = 0.25f;  // m/s — ignore sign near rest
+
 bool motionVerifyShake() {
   if (!motionReady) return false;
-  // The triggering shake may already be tailing off when sampling starts
-  // (~1 s of boot happens first), so ask for a short sustained burst and
-  // watch for a generous window — a bump produces neither.
-  uint32_t holdMs = min((uint32_t)shakeHoldMs, 250UL);
-  uint32_t deadline = millis() + holdMs + 3000;
-  float avg = 0;
-  uint32_t overSince = 0;
+  uint32_t deadline = millis() + 6000;
+  float base[3] = {0, 0, 0};           // slow EMA of raw accel ~ gravity
+  float vel[3] = {0, 0, 0}, pos[3] = {0, 0, 0};
+  float lo[3] = {0, 0, 0}, hi[3] = {0, 0, 0};
+  int sign[3] = {0, 0, 0};
+  uint32_t strokes[NEED_STROKES];
+  int nStrokes = 0;
+  bool seeded = false;
+  uint32_t last = millis();
   while (millis() < deadline) {
-    if (shakeSustained(avg, overSince, holdMs)) return true;
+    float acc[3];
+    if (!motion.getAccelerometer(acc[0], acc[1], acc[2])) { delay(5); continue; }
+    uint32_t now = millis();
+    float dt = (now - last) / 1000.0f;
+    last = now;
+    if (!seeded) { memcpy(base, acc, sizeof(base)); seeded = true; continue; }
+    for (int i = 0; i < 3; i++) {
+      base[i] += (acc[i] - base[i]) * 0.03f;   // track gravity drift
+      vel[i] = (vel[i] + (acc[i] - base[i]) * 9.81f * dt) * 0.95f;  // leak kills drift
+      pos[i] = (pos[i] + vel[i] * dt) * 0.98f;
+      if (pos[i] < lo[i]) lo[i] = pos[i];
+      if (pos[i] > hi[i]) hi[i] = pos[i];
+      if (fabsf(vel[i]) < MIN_SPEED) continue;
+      int s = vel[i] > 0 ? 1 : -1;
+      if (sign[i] && s != sign[i]) {           // direction reversed
+        if (hi[i] - lo[i] >= STROKE_M) {       // and it traveled far enough
+          while (nStrokes && now - strokes[0] > WINDOW_MS) {
+            memmove(strokes, strokes + 1, --nStrokes * sizeof(uint32_t));
+          }
+          if (nStrokes < NEED_STROKES) strokes[nStrokes++] = now;
+          if (nStrokes >= NEED_STROKES) return true;
+        }
+        lo[i] = hi[i] = pos[i];
+      }
+      sign[i] = s;
+    }
     delay(5);
   }
   return false;
