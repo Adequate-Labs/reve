@@ -58,11 +58,16 @@ Font: FreeSansBold 10pt bitmap font. Text sizes 1-2. Titles centered, muted.
   y = 151 + i*73.
 - Videos screen: title y=55 (size 2); carousel cards 310x92 r=20, x=78,
   y = 85 + (offset+1)*100; 80x80 rounded preview left, filename text at x=180.
-- Settings screen (mockup): title y=45 (size 2); 5 rows 300x56 r=20, x=83
-  (centered: 83 px padding each side, clears the icon strip), y = 76 + i*64;
-  label left at x=97, value right-aligned ending at x=368.
+- Settings screen: title y=45 (size 2); up to 4 rows 300x56 r=20, x=83
+  (centered: 83 px padding each side, clears the icon strip), y = 90 + i*62;
+  label left at x=97, value right-aligned ending at x=368. The list scrolls
+  past 4 rows; chevrons in the left margin (x 62-74, up at y 218-224, down at
+  y 252-258) mark more rows above/below.
   Rows in order: Brightness, Playback, Auto sleep, Shake to play, Shake
   Sensitivity. There is no shake-to-wake setting; either button wakes auto-sleep.
+- Option submenu (enum settings): title y=80 (size 2); up to 4 pills 240x48
+  r=24, x=113, 60 px pitch, the visible group kept vertically centered;
+  same scroll + left-margin chevrons when the option list is longer.
 - Battery footer (every menu screen, drawn by `drawMenuControls`; not shown
   during playback): 26x13 r=4 battery glyph + % label centered as a group at
   y=415; fill width = 20 px * level, `0x4C8E` (or COL_TEXT at <=20%), nub is a

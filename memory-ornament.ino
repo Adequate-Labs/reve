@@ -286,22 +286,40 @@ void setSettingValue(int i, int v) {
   }
 }
 
-// Vertical option list opened by holding top on an enum row.
+// Same left-margin scroll chevrons drawSettings uses (up/down at x 62-74).
+void drawScrollHints(bool moreAbove, bool moreBelow) {
+  for (int s = -1; s <= 1; s++) {
+    if (moreAbove) {   // up chevron
+      ui->drawLine(62 + s, 224, 68 + s, 218, COL_MUTED);
+      ui->drawLine(68 + s, 218, 74 + s, 224, COL_MUTED);
+    }
+    if (moreBelow) {   // down chevron
+      ui->drawLine(62 + s, 252, 68 + s, 258, COL_MUTED);
+      ui->drawLine(68 + s, 258, 74 + s, 252, COL_MUTED);
+    }
+  }
+}
+
+// Vertical option list opened by holding top on an enum row. At most
+// OPT_VIS pills show; the list scrolls so the footer stays clear.
+const int OPT_VIS = 4;
 void drawOptionMenu(const char *label, const char *opts[], int n, int sel) {
   ui->fillScreen(COL_BG);
   menuText(label, 80, 2, COL_MUTED);
-  int step = n > 4 ? 56 : 64, h = n > 4 ? 48 : 56;
-  int y0 = max(140, 233 - (n * step - 8) / 2);
-  for (int i = 0; i < n; i++) {
-    int y = y0 + i * step;
-    ui->fillRoundRect(113, y, 240, h, h / 2, sel == i ? COL_ACCENT : COL_CARD);
-    menuText(opts[i], y + h / 2, 1, COL_TEXT);
+  int off = constrain(sel - 2, 0, max(0, n - OPT_VIS));
+  int vis = min(OPT_VIS, n);
+  int y0 = 233 - vis * 30 + 6;             // keep the visible group centered
+  for (int i = off; i < off + vis; i++) {
+    int y = y0 + (i - off) * 60;
+    ui->fillRoundRect(113, y, 240, 48, 24, sel == i ? COL_ACCENT : COL_CARD);
+    menuText(opts[i], y + 24, 1, COL_TEXT);
   }
+  drawScrollHints(off > 0, off < n - OPT_VIS);
   drawMenuControls();
   ui->flush();
 }
 const int NUM_SETTINGS = 5;
-const int SETTINGS_VIS = 5;   // rows on screen; the list scrolls past that
+const int SETTINGS_VIS = 4;   // rows on screen; the list scrolls past that
 
 // Radial dial submenu for slider settings, drawn in the same filled-dot style
 // as the hold bars. Hold top on a slider row opens it; taps nudge the value.
@@ -351,16 +369,7 @@ void drawSettings() {
     }
   }
   // little chevrons in the left margin hint at more rows above/below
-  for (int s = -1; s <= 1; s++) {
-    if (off > 0) {   // up chevron
-      ui->drawLine(62 + s, 224, 68 + s, 218, COL_MUTED);
-      ui->drawLine(68 + s, 218, 74 + s, 224, COL_MUTED);
-    }
-    if (off < NUM_SETTINGS - SETTINGS_VIS) {   // down chevron
-      ui->drawLine(62 + s, 252, 68 + s, 258, COL_MUTED);
-      ui->drawLine(68 + s, 258, 74 + s, 252, COL_MUTED);
-    }
-  }
+  drawScrollHints(off > 0, off < NUM_SETTINGS - SETTINGS_VIS);
   drawMenuControls();
   ui->flush();
 }
