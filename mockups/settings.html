@@ -158,14 +158,13 @@ const SETTINGS = [
   {label:'Brightness',  slider:true,                   get:s=>s.bright,   set:(s,v)=>s.bright=Math.min(10,Math.max(1,v))},
   {label:'Playback',    values:['Slideshow','Manual'], get:s=>s.playback, set:(s,v)=>s.playback=v},
   {label:'Auto sleep',  values:SLEEP,                  get:s=>s.sleep,    set:(s,v)=>s.sleep=v},
-  {label:'Shake wake',  values:['Off','On'],           get:s=>s.wake,     set:(s,v)=>s.wake=v},
   {label:'Shake to play', values:SHAKE,                get:s=>s.shake,    set:(s,v)=>s.shake=v},
   {label:'Shake sensitivity', slider:true,             get:s=>s.sens,     set:(s,v)=>s.sens=Math.min(10,Math.max(1,v))},
 ];
 const MENU = ['Videos','Settings','Wi-Fi Upload'];
 
 function newState(start){ return {scr:start, sel:0, menuSel:1, editing:false, dial:0, optSel:0,
-  bright:8, playback:0, sleep:1, wake:1, shake:0, sens:5}; }
+  bright:8, playback:0, sleep:1, shake:0, sens:5}; }
 
 // Curved hold bars + line glyphs, mirroring drawMenuControls(): the firmware's
 // radius-2 dots at 0.5deg spacing visually merge into a continuous arc bar on

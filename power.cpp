@@ -6,7 +6,6 @@
 #include "XPowersLib.h"
 #include "video.h"
 #include "transfer.h"
-#include "motion.h"
 
 // After this long asleep, wake briefly and shut down via the PMU
 // ("deep sleep": full power off, only PWR button or USB revives).
@@ -33,13 +32,12 @@ bool powerCharging() {
   return pmuReady && pmu.isCharging();
 }
 
-void powerSleep(bool shakeWake, bool (*buttonPressed)()) {
+void powerSleep(bool (*buttonPressed)()) {
   transferShutdown();
   Serial.printf("Entering sleep (%d%% battery)\n", powerBatteryPercent());
   uint32_t started = millis();
   for (;;) {
-    bool shake = motionShakeDetected();
-    if (buttonPressed() || (shakeWake && shake)) return;
+    if (buttonPressed()) return;
     if (millis() - started >= ESCALATE_MS) {
       videoStop();
       Serial.println("Escalating to deep sleep (full power off)");

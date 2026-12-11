@@ -11,4 +11,4 @@ int powerBatteryPercent();
 // True while USB power is charging the battery.
 bool powerCharging();
 
-void powerSleep(bool shakeWake, bool (*buttonPressed)());
+void powerSleep(bool (*buttonPressed)());

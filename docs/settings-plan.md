@@ -9,8 +9,8 @@ The sketch owns settings screens, previews, and persistence in `Preferences`
   at startup and previewed live while editing; cancel restores saved brightness.
 - Shake sensitivity uses `settings/shakeSens`, range 1-10, default 5, shown
   as the "Sensitivity" dial row. Saving pushes the value to the motion
-  module via `motionSetSensitivity()` and it scales both awake shake
-  detection and shake-to-wake through the same detector.
+  module via `motionSetSensitivity()` and it scales awake shake detection
+  for Shake to play. It does not control waking.
 - Both dials open at the saved value. Top taps cycle the preview +1,
   wrapping from 10 back to 1 (bottom taps do nothing); hold top to save,
   hold bottom to cancel.
@@ -69,8 +69,8 @@ as `settings/sleep` (index into `SLEEP_OPTS`/`SLEEP_MS`).
   are never interrupted.
 - On timeout the sketch pauses the video worker through its existing
   pause callback, turns the display off, and calls `powerSleep()`.
-- `powerSleep()` stops Wi-Fi and polls both buttons and the shared shake
-  detector every 5 ms. The processor and accelerometer remain active;
+- `powerSleep()` stops Wi-Fi and polls both buttons every 5 ms. It does not
+  sample motion or wake on shaking. The processor remains active;
   this is screen-off auto-sleep, not ESP32 chip sleep.
 - Either button wakes the display. The wake press is consumed until release
   so it does not also navigate a menu. Playback and the current screen resume
@@ -85,28 +85,13 @@ video worker and shut down the AXP2101. Only a hold of the top PWR button
 (or USB insert) powers the board on again. If shutdown fails, fall back to
 ESP32 deep sleep with no button or motion wake sources.
 
-## Implemented: shake to wake — shared shake detector
-
-`settings/wake` (0/1, default On) controls whether a detected shake wakes
-the display. Auto-sleep calls the same `motionShakeDetected()` function
-as Shake to play, with the same sensitivity, threshold, duration, and
-500 ms refractory period. There is no separate wake verifier, stroke
-count, hardware threshold clamp, or failed-wake counter. Motion sampling
-continues while asleep even when Shake wake is Off, but cannot wake the
-screen in that setting.
-
-The QMI8658 hardware wake mode cannot match the shared detector: its
-threshold is limited to 255 mg and it has no matching duration check.
-Polling also supports the top button on the TCA9554 expander.
-
 ## Implemented: shake video control (Random / Next / Off)
 
 `settings/shakeVideo`, "Shake to play" row (Random default). Each fired
 `motionShakeDetected()` during PLAYBACK switches videos:
 **Next** picks `videoCurrent() + 1`, **Random** picks a different index —
 both via `videoSelect()` (guarded by `videoCanSelect()`). **Off** ignores.
-Shakes never switch videos outside PLAYBACK or within 3 s of boot, so a
-wake-shake can't change the video.
+Shakes never switch videos outside PLAYBACK or within 3 s of boot.
 
 ## Implemented: shake sensitivity threshold
 
@@ -114,7 +99,7 @@ wake-shake can't change the video.
 tables (`SENS_MG` / `SENS_MS` in `motion.cpp`) so the old
 most-sensitive feel sits at the midpoint (5) with headroom above:
 deviation threshold (5 → 80 mg, 1 → 800 mg) and over-threshold hold
-(same values in ms). Both wake and playback use these values:
+(same values in ms). Shake to play uses these values:
 
 - **Awake shake detection** (`motionShakeDetected()`): polls the
   accelerometer each loop, tracks a slow-moving average magnitude, and
@@ -122,7 +107,6 @@ deviation threshold (5 → 80 mg, 1 → 800 mg) and over-threshold hold
   duration (500 ms refractory), so single jolts and knee bounces don't
   count. The sketch treats a fired shake as activity (`lastActivityMs`
   reset) and applies the Shake to play setting during playback.
-- **Shake to wake** uses this same detector without additional checks.
 
 Tune the mapping on hardware if shakes feel too twitchy or too dead;
 `Serial` logging of `dev` is the way to calibrate.

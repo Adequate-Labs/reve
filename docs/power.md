@@ -23,12 +23,10 @@ power; darker videos and lower brightness last longer.
 
 **Asleep** — after the Auto sleep timeout (Settings → Auto sleep), the
 screen turns off and playback pauses. A quick tap of either button wakes it
-up. With Shake wake enabled, the same shake detector and sensitivity used
-by Shake to play wakes it too: no separate verification or failed-wake limit.
-Input polling continues every 5 ms; the processor does not enter chip sleep.
-This supports the top button through its I/O expander and avoids the motion
-sensor's limited hardware wake threshold. The previous 4.3 mA sleep
-measurement does not apply to this mode; battery life needs remeasurement.
+up. Shaking does not wake it. Button polling continues every 5 ms; the
+processor does not enter chip sleep. This supports the top button through
+its I/O expander. The previous 4.3 mA sleep measurement does not apply to
+this mode; battery life needs remeasurement.
 
 **Deep sleep** — if the ornament stays asleep for 3 days, it gives up
 waiting and cuts its own power completely. In this state nothing is
