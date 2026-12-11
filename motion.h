@@ -12,7 +12,7 @@ bool motionShakeDetected();
 
 // Verify a WoM wake was a real shake: after boot, sample the accelerometer
 // for up to ~6 s and require a real reciprocating shake — several
-// direction-reversing strokes of >= ~4 cm travel inside a 2 s window.
+// direction-reversing strokes of sensitivity-scaled travel inside a 2 s window.
 // False if the motion doesn't qualify (bump, set-down, single wave).
 bool motionVerifyShake();
 

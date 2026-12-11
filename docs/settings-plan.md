@@ -7,10 +7,10 @@ The sketch owns settings screens, previews, and persistence in `Preferences`
 
 - Brightness uses integer key `settings/brightness`, range 1-10. It is applied
   at startup and previewed live while editing; cancel restores saved brightness.
-- Shake sensitivity uses `settings/shakeSens`, range 1-10, default 5. The
-  menu row is currently removed along with shake-to-wake (see below), but
-  the saved value still loads at boot and is pushed to the motion module
-  via `motionSetSensitivity()` (see feature 4).
+- Shake sensitivity uses `settings/shakeSens`, range 1-10, default 5, shown
+  as the "Sensitivity" dial row. Saving pushes the value to the motion
+  module via `motionSetSensitivity()` and it scales both awake shake
+  detection and the shake-to-wake verifier (see feature 4).
 - Both dials open at the saved value. Top taps cycle the preview +1,
   wrapping from 10 back to 1 (bottom taps do nothing); hold top to save,
   hold bottom to cancel.
@@ -105,17 +105,19 @@ Sleep also arms `esp_sleep_enable_timer_wakeup` for 3 days
 
 ## Implemented: shake to wake — re-enabled with stroke-based verification
 
-**Re-enabled:** `powerSleep(true)` arms WoM on every sleep. The earlier
+**Re-enabled:** `powerSleep(setShakeWake == 1)` arms WoM when the
+"Shake wake" row (`settings/wake`, default On) is enabled. The earlier
 "deviation over threshold" verification was too fragile (small bumps
 passed), so `motionVerifyShake()` now gates on *travel*: it high-passes
 the accel to remove gravity, integrates to velocity and position (leaky
 integrators kill drift), and counts a **stroke** each time an axis's
-velocity reverses after ≥ 4 cm of travel. Wake requires ≥ 4 strokes
-inside a rolling 2 s window — a magic-8-ball shake. Bumps, set-downs,
-and single waves can't produce that. Sampling window is 6 s; a failed
-check re-arms WoM and re-sleeps.
+velocity reverses after enough travel — scaled by the sensitivity dial
+(1 → 6 cm, 10 → 2 cm, default ~4.2 cm). Wake requires ≥ 4 strokes inside
+a rolling 2 s window — a magic-8-ball shake. Bumps, set-downs, and single
+waves can't produce that. Sampling window is 6 s; a failed check re-arms
+WoM and re-sleeps.
 
-The design (kept for re-enabling): `settings/wake` (0/1). When On,
+The design: `settings/wake` (0/1). When On,
 `powerSleep(true)` calls `motionArmWakeOnMotion()` before chip sleep:
 SensorLib `configWakeOnMotion()` resets the QMI8658 into WoM mode (accel at
 low-power 128 Hz) on **INT2**, which is routed to RTC-capable **GPIO21**;
@@ -141,25 +143,22 @@ the ~1 s boot means the verifier mostly sees the tail of a shake.
 - Verify on hardware that the IMU stays powered during chip sleep (AXP2101
   rail config) so wake-on-motion actually fires.
 
-## 3. Shake video control (Random / Next / Off)
+## Implemented: shake video control (Random / Next / Off)
 
-- Poll the QMI8658 while awake (it shares the existing `Wire` bus on
-  `IIC_SDA`/`IIC_SCL`, address `0x6B`). Either poll accel samples and detect a
-  shake (high-pass the magnitude, trigger above threshold with a ~500 ms
-  refractory period), or use the chip's motion interrupt.
-- Action only applies when `screen == PLAYBACK`. **Random**: pick a different
-  index than `playingVideo` and set `requestedVideo`. **Next**:
-  `requestedVideo = (playingVideo + 1) % videos.size()`. **Off**: ignore.
-- Guard: do NOT act on shakes while waking or shortly after
-  (`millis() < ~3s` after boot, and never outside PLAYBACK), per requirement
-  that wake-shakes must not switch videos.
+`settings/shakeVideo`, "Shake to play" row (Random default). Each fired
+`motionShakeDetected()` during PLAYBACK switches videos:
+**Next** picks `videoCurrent() + 1`, **Random** picks a different index —
+both via `videoSelect()` (guarded by `videoCanSelect()`). **Off** ignores.
+Shakes never switch videos outside PLAYBACK or within 3 s of boot, so a
+wake-shake can't change the video.
 
 ## Implemented: shake sensitivity threshold
 
-`motionSetSensitivity(1..10)` maps the saved dial value to two knobs:
-a milli-g threshold (1 → 1000 mg, 10 → 100 mg; `shakeThresholdMg` in
-`motion.cpp`) and a required over-threshold duration (1 → 1000 ms,
-10 → 100 ms; `shakeHoldMs`):
+`motionSetSensitivity(1..10)` maps the saved dial value to three knobs:
+a milli-g threshold (1 → 800 mg, 10 → 80 mg; `shakeThresholdMg` in
+`motion.cpp`), a required over-threshold duration (1 → 800 ms,
+10 → 80 ms; `shakeHoldMs`), and the wake verifier's per-stroke travel
+(1 → 6 cm, 10 → 2 cm; `shakeStrokeMm`):
 
 - **Awake shake detection** (`motionShakeDetected()`): polls the
   accelerometer each loop, tracks a slow-moving average magnitude, and

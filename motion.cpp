@@ -8,6 +8,7 @@ static SensorQMI8658 motion;
 static bool motionReady = false;
 static int shakeThresholdMg = 200;   // updated by motionSetSensitivity
 static int shakeHoldMs = 200;        // how long deviation must stay over threshold
+static int shakeStrokeMm = 40;       // wake verifier: travel per stroke
 static const uint32_t REFRACT_MS = 500;
 
 void motionSetup() {
@@ -20,10 +21,12 @@ void motionSetup() {
 }
 
 void motionSetSensitivity(int sens) {
-  // sens 1 (vigorous shake) -> 1000 mg held for 1 s; sens 10 -> 100 mg, 100 ms
+  // sens 1 (vigorous shake) -> 800 mg held for 800 ms; sens 10 -> 80 mg, 80 ms.
+  // Same dial also scales the wake verifier's per-stroke travel: 6 cm -> 2 cm.
   sens = constrain(sens, 1, 10);
-  shakeThresholdMg = map(sens, 1, 10, 1000, 100);
-  shakeHoldMs = map(sens, 1, 10, 1000, 100);
+  shakeThresholdMg = map(sens, 1, 10, 800, 80);
+  shakeHoldMs = map(sens, 1, 10, 800, 80);
+  shakeStrokeMm = map(sens, 1, 10, 60, 20);
 }
 
 bool motionArmWakeOnMotion() {
@@ -52,10 +55,9 @@ static bool shakeSustained(float &avg, uint32_t &overSince, uint32_t holdMs) {
 // Gate for a WoM wake: a real shake is reciprocating — several direction
 // reversals each covering real travel (like a magic 8 ball). Estimate
 // travel by double-integrating the dynamic accel; count a "stroke" when
-// an axis's velocity flips sign after >= STROKE_M of travel. Wake only
+// an axis's velocity flips sign after >= shakeStrokeMm of travel. Wake only
 // when NEED_STROKES land inside a rolling 2 s window, so bumps, being
 // set down, or a single wave never qualify.
-static const float STROKE_M = 0.04f;   // ~4 cm of travel per stroke
 static const int   NEED_STROKES = 4;
 static const uint32_t WINDOW_MS = 2000;
 static const float MIN_SPEED = 0.25f;  // m/s — ignore sign near rest
@@ -87,7 +89,7 @@ bool motionVerifyShake() {
       if (fabsf(vel[i]) < MIN_SPEED) continue;
       int s = vel[i] > 0 ? 1 : -1;
       if (sign[i] && s != sign[i]) {           // direction reversed
-        if (hi[i] - lo[i] >= STROKE_M) {       // and it traveled far enough
+        if (hi[i] - lo[i] >= shakeStrokeMm / 1000.0f) {  // traveled far enough
           while (nStrokes && now - strokes[0] > WINDOW_MS) {
             memmove(strokes, strokes + 1, --nStrokes * sizeof(uint32_t));
           }
