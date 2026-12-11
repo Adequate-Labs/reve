@@ -148,7 +148,38 @@ int holdProgress(int i, uint32_t now) {
   return min(25UL, (elapsed - 200) * 25 / (HOLD_MS - 200));
 }
 
+// Battery glyph + % centered near the bottom edge, drawn on every menu
+// screen (drawMenuControls runs on all of them; playback never calls it).
+// Hidden when the PMU didn't answer powerBatteryPercent (-1).
+void drawBattery() {
+  int battPct = powerBatteryPercent();
+  if (battPct < 0) return;
+  bool chg = powerCharging();
+  String label = chg ? "Charging" : String(constrain(battPct, 0, 100)) + "%";
+  int16_t x1, y1;
+  uint16_t w, h;
+  ui->setFont(&FreeSansBold10pt7b);
+  ui->setTextSize(1);
+  ui->getTextBounds(label, 0, 0, &x1, &y1, &w, &h);
+  int x = 233 - (26 + 8 + w) / 2, y = 415;   // center icon + gap + label
+  ui->fillRect(160, y - 9, 146, 20, COL_BG);  // clear band so a shorter label can't ghost
+  ui->drawRoundRect(x, y - 6, 26, 13, 4, COL_MUTED);
+  ui->fillRect(x + 27, y - 2, 3, 5, COL_MUTED);
+  int fillW = 20 * constrain(battPct, 0, 100) / 100;
+  if (fillW > 0)
+    ui->fillRoundRect(x + 3, y - 3, fillW, 7, 2, battPct <= 20 ? COL_TEXT : 0x4C8E);
+  if (chg) {                                  // thin lightning bolt, glyph style
+    for (int s = 0; s <= 1; s++) {
+      ui->drawLine(x + 15 + s, y - 4, x + 11 + s, y + 1, 0x32E9);
+      ui->drawLine(x + 11 + s, y + 1, x + 14 + s, y + 1, 0x32E9);
+      ui->drawLine(x + 14 + s, y + 1, x + 11 + s, y + 5, 0x32E9);
+    }
+  }
+  leftText(label.c_str(), x + 34, y, 1, COL_MUTED);
+}
+
 void drawMenuControls() {
+  drawBattery();
   ui->fillRect(390, 80, 63, 310, COL_BG);
   uint32_t now = millis();
   for (int i = 0; i < 2; i++) {
@@ -296,7 +327,7 @@ void drawSettings() {
   const bool isSlider[] = {true, false, false, false};
   if (editingSens) { drawValueDial(labels[selectedSetting], editValue); return; }
   if (editingOpt) { drawOptionMenu(labels[selectedSetting], OPT_LISTS[selectedSetting], OPT_COUNTS[selectedSetting], optSel); return; }
-  int off = constrain(selectedSetting - 2, 0, NUM_SETTINGS - SETTINGS_VIS);
+  int off = constrain(selectedSetting - 2, 0, max(0, NUM_SETTINGS - SETTINGS_VIS));
   ui->fillScreen(COL_BG);
   menuText("Settings", 45, 2, COL_MUTED);
   for (int i = off; i < min(off + SETTINGS_VIS, NUM_SETTINGS); i++) {
@@ -320,32 +351,6 @@ void drawSettings() {
       ui->drawLine(62 + s, 252, 68 + s, 258, COL_MUTED);
       ui->drawLine(68 + s, 258, 74 + s, 252, COL_MUTED);
     }
-  }
-  // Battery footer: small icon + % centered in the empty space below the
-  // last row. Hidden when the PMU isn't answering (-1).
-  int battPct = powerBatteryPercent();
-  if (battPct >= 0) {
-    bool chg = powerCharging();
-    String label = chg ? "Charging" : String(constrain(battPct, 0, 100)) + "%";
-    int16_t x1, y1;
-    uint16_t w, h;
-    ui->setFont(&FreeSansBold10pt7b);
-    ui->setTextSize(1);
-    ui->getTextBounds(label, 0, 0, &x1, &y1, &w, &h);
-    int x = 233 - (26 + 8 + w) / 2, y = 415;   // center icon + gap + label
-    ui->drawRoundRect(x, y - 6, 26, 13, 4, COL_MUTED);
-    ui->fillRect(x + 27, y - 2, 3, 5, COL_MUTED);
-    int fillW = 20 * constrain(battPct, 0, 100) / 100;
-    if (fillW > 0)
-      ui->fillRoundRect(x + 3, y - 3, fillW, 7, 2, battPct <= 20 ? COL_TEXT : 0x4C8E);
-    if (chg) {                                  // thin lightning bolt, glyph style
-      for (int s = 0; s <= 1; s++) {
-        ui->drawLine(x + 15 + s, y - 4, x + 11 + s, y + 1, 0x32E9);
-        ui->drawLine(x + 11 + s, y + 1, x + 14 + s, y + 1, 0x32E9);
-        ui->drawLine(x + 14 + s, y + 1, x + 11 + s, y + 5, 0x32E9);
-      }
-    }
-    leftText(label.c_str(), x + 34, y, 1, COL_MUTED);
   }
   drawMenuControls();
   ui->flush();

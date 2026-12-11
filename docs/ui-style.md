@@ -61,10 +61,12 @@ Font: FreeSansBold 10pt bitmap font. Text sizes 1-2. Titles centered, muted.
 - Settings screen (mockup): title y=45 (size 2); 5 rows 300x56 r=20, x=83
   (centered: 83 px padding each side, clears the icon strip), y = 76 + i*64;
   label left at x=97, value right-aligned ending at x=368.
-- Battery footer (Settings only): 26x13 r=4 battery glyph + % label centered
-  as a group at y=415; fill width = 20 px * level, `0x4C8E` (or COL_TEXT at
-  <=20%), nub is a 3x5 rect at +27. "Charging" replaces the % on USB, with a
-  thin 0x32E9 bolt drawn over the icon. Hidden when the PMU reads -1.
+- Battery footer (every menu screen, drawn by `drawMenuControls`; not shown
+  during playback): 26x13 r=4 battery glyph + % label centered as a group at
+  y=415; fill width = 20 px * level, `0x4C8E` (or COL_TEXT at <=20%), nub is a
+  3x5 rect at +27. "Charging" replaces the % on USB, with a thin 0x32E9 bolt
+  drawn over the icon. Band x=160..306 is cleared to COL_BG before redrawing.
+  Hidden when the PMU reads -1.
 - Radial value dial: center (233, 233), radius 150 px, 3 px stroke radius,
   spanning 135deg to 405deg; rightmost pixel is x=386, clear of the controls strip.
 - Physical buttons: PWR (top, ~2 o'clock, -30deg) and BOOT (bottom, ~4 o'clock,
