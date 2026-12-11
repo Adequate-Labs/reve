@@ -10,7 +10,7 @@ The sketch owns settings screens, previews, and persistence in `Preferences`
 - Shake sensitivity uses `settings/shakeSens`, range 1-10, default 5, shown
   as the "Sensitivity" dial row. Saving pushes the value to the motion
   module via `motionSetSensitivity()` and it scales both awake shake
-  detection and the shake-to-wake verifier (see feature 4).
+  detection and shake-to-wake through the same detector.
 - Both dials open at the saved value. Top taps cycle the preview +1,
   wrapping from 10 back to 1 (bottom taps do nothing); hold top to save,
   hold bottom to cancel.
@@ -67,87 +67,37 @@ as `settings/sleep` (index into `SLEEP_OPTS`/`SLEEP_MS`).
 - `lastActivityMs` resets on every debounced button change and every
   detected shake, and is held fresh while `screen == TRANSFER` so uploads
   are never interrupted.
-- When `millis() - lastActivityMs` exceeds the timeout: `gfx->displayOff()`
-  (CO5300 DISPOFF + SLPIN), then `powerSleep()` in `power.cpp`:
-  `transferShutdown()` (server stop + WiFi off), `videoStop()` (worker exits
-  on its next loop, closes the file, `SD_MMC.end()`), then
-  `esp_deep_sleep_start()` (chip sleep; "deep sleep" in user docs means the
-  escalated full power-off below).
-- Panel rails stay ON in sleep. Disabling the ALDO/BLDO display rails was
-  tested and RAISED draw (~4.3 → ~7.4 mA) — powered MCU/I2C lines feed the
-  half-dead chips and can't be isolated. VCC3V3 peripherals (SD, codec)
-  set the ~4.3 mA floor.
-- Wake sources: `ext1` on GPIO0 (BOOT, low) plus GPIO21 when shake-to-wake
-  is armed (see feature 2). A wake is a reset; `setup()` reinitializes
-  everything — no resume logic.
+- On timeout the sketch pauses the video worker through its existing
+  pause callback, turns the display off, and calls `powerSleep()`.
+- `powerSleep()` stops Wi-Fi and polls both buttons and the shared shake
+  detector every 5 ms. The processor and accelerometer remain active;
+  this is screen-off auto-sleep, not ESP32 chip sleep.
+- Either button wakes the display. The wake press is consumed until release
+  so it does not also navigate a menu. Playback and the current screen resume
+  without a reboot; any wake resets `lastActivityMs`.
+- Panel rails stay on. Previous chip-sleep current and battery-life estimates
+  no longer apply; remeasure this mode. See [power.md](power.md).
 
 ### Escalation to "deep sleep" (full power off)
 
-Sleep also arms `esp_sleep_enable_timer_wakeup` for 3 days
-(`ESCALATE_US` in `power.cpp`); wake sources fire together, whichever first.
+After 3 days continuously asleep (`ESCALATE_MS` in `power.cpp`), stop the
+video worker and shut down the AXP2101. Only a hold of the top PWR button
+(or USB insert) powers the board on again. If shutdown fails, fall back to
+ESP32 deep sleep with no button or motion wake sources.
 
-- `powerCheckEscalation()` runs at the top of `setup()`, before any
-  peripheral init. On `ESP_SLEEP_WAKEUP_TIMER` it brings up `Wire` + the
-  AXP2101 (XPowersLib) and calls `PMU.shutdown()` — all power channels off,
-  display never initializes. From there only the PWR button (or USB insert)
-  powers the board on: a cold boot.
-- Fallback if `PMU.begin()` fails: it re-enters deep sleep (better than
-  staying awake).
+## Implemented: shake to wake — shared shake detector
 
-### Still open
+`settings/wake` (0/1, default On) controls whether a detected shake wakes
+the display. Auto-sleep calls the same `motionShakeDetected()` function
+as Shake to play, with the same sensitivity, threshold, duration, and
+500 ms refractory period. There is no separate wake verifier, stroke
+count, hardware threshold clamp, or failed-wake counter. Motion sampling
+continues while asleep even when Shake wake is Off, but cannot wake the
+screen in that setting.
 
-- Verify on hardware which AXP2101 rails stay on in deep sleep — the QMI8658
-  needs to remain powered for wake-on-motion.
-- Escalation delay is a fixed 3-day constant; could become a setting later.
-- Measured on USB power meter: video 82 mA, menu ~50 mA, sleep 4.3 mA,
-  deep sleep (full off) 1.2 mA (meter floor) → ~13 h playback, ~10.5 days
-  asleep, ~38 days off on 1100 mAh. See [power.md](power.md).
-
-## Implemented: shake to wake — re-enabled with stroke-based verification
-
-**Re-enabled:** `powerSleep(setShakeWake == 1)` arms WoM when the
-"Shake wake" row (`settings/wake`, default On) is enabled. The earlier
-"deviation over threshold" verification was too fragile (small bumps
-passed), so `motionVerifyShake()` now gates on *travel*: it high-passes
-the accel to remove gravity, integrates to velocity and position (leaky
-integrators kill drift), and counts a **stroke** each time an axis's
-velocity reverses after enough travel — scaled by the sensitivity dial
-(1 → 6 cm, 10 → 2 cm, default ~4.2 cm). Wake requires ≥ 4 strokes inside
-a rolling 2 s window — a magic-8-ball shake. Bumps, set-downs, and single
-waves can't produce that. Sampling window is 6 s; a failed check re-arms
-WoM and re-sleeps.
-
-The design: `settings/wake` (0/1). When On,
-`powerSleep(true)` calls `motionArmWakeOnMotion()` before chip sleep:
-SensorLib `configWakeOnMotion()` resets the QMI8658 into WoM mode (accel at
-low-power 128 Hz) on **INT2**, which is routed to RTC-capable **GPIO21**;
-the WoM threshold comes from the shake-sensitivity mapping (feature 4).
-GPIO21 joins GPIO0 in the `ext1` wake mask under `ESP_EXT1_WAKEUP_ANY_LOW`
-(the WoM interrupt idles high and drives low on motion, matching BOOT's
-low-on-press level). If arming fails or the setting is Off, only the button
-wake and escalation timer are armed. (INT1 goes to the TCA9554 expander —
-INT2 must be used.)
-
-**WoM is a coarse trigger, not a gate.** Its threshold register is one byte
-(max 255 mg) with no duration concept, so any bump wakes the chip. The real
-filter is `powerVerifyMotionWake()`, run early in `setup()` before the
-display initializes: on a GPIO21 ext1 wake it re-inits the accelerometer
-and demands the stroke-based reciprocating shake described above via
-`motionVerifyShake()`. A bump produces no qualifying strokes, so the chip
-re-arms WoM and drops back into deep sleep within ~6 s — the screen never
-comes on. The user-facing contract: keep shaking until the screen lights;
-the ~1 s boot means the verifier mostly sees the tail of a shake.
-
-**Wake-storm guard:** consecutive unverified motion wakes are counted in
-RTC memory (`motionWakeFails`, survives deep sleep). After 5 in a row —
-e.g. a stuck INT2 wake-looping the chip — WoM stops being armed so the
-loop can't drain the battery; the BOOT button always still wakes. Any
-verified shake or button wake resets the count.
-
-### Still open
-
-- Verify on hardware that the IMU stays powered during chip sleep (AXP2101
-  rail config) so wake-on-motion actually fires.
+The QMI8658 hardware wake mode cannot match the shared detector: its
+threshold is limited to 255 mg and it has no matching duration check.
+Polling also supports the top button on the TCA9554 expander.
 
 ## Implemented: shake video control (Random / Next / Off)
 
@@ -160,23 +110,19 @@ wake-shake can't change the video.
 
 ## Implemented: shake sensitivity threshold
 
-`motionSetSensitivity(1..10)` looks the saved dial value up in three
-tables (`SENS_MG` / `SENS_MS` / `SENS_MM` in `motion.cpp`) so the old
+`motionSetSensitivity(1..10)` looks the saved dial value up in two
+tables (`SENS_MG` / `SENS_MS` in `motion.cpp`) so the old
 most-sensitive feel sits at the midpoint (5) with headroom above:
-deviation threshold (5 → 80 mg, 1 → 800 mg), over-threshold hold
-(same values in ms), and wake-verifier stroke travel (5 → 2 cm,
-1 → 10 cm):
+deviation threshold (5 → 80 mg, 1 → 800 mg) and over-threshold hold
+(same values in ms). Both wake and playback use these values:
 
 - **Awake shake detection** (`motionShakeDetected()`): polls the
   accelerometer each loop, tracks a slow-moving average magnitude, and
   fires only when the deviation stays over threshold for the full hold
   duration (500 ms refractory), so single jolts and knee bounces don't
-  count. The
-  sketch treats a fired shake as activity (`lastActivityMs` reset) — it
-  does not switch videos; that is feature 3, still open.
-- **Wake-on-motion arming**: clamped to 255 mg — `configWakeOnMotion()`
-  takes a single threshold byte, so WoM is always "any real motion wakes"
-  regardless of the dial; sensitivity only shapes the awake detector.
+  count. The sketch treats a fired shake as activity (`lastActivityMs`
+  reset) and applies the Shake to play setting during playback.
+- **Shake to wake** uses this same detector without additional checks.
 
 Tune the mapping on hardware if shakes feel too twitchy or too dead;
 `Serial` logging of `dev` is the way to calibrate.

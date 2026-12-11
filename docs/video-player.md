@@ -5,7 +5,7 @@ This document describes the video module in `video.cpp` / `video.h`. The sketch 
 ## Module ownership
 
 - `video.cpp` owns SD discovery, the video catalog, preview pixels, the open playback file, JPEG decoders, both slots, and the worker task. These stay together because preview generation reuses the playback reader and decoder.
-- `videoSetup` borrows an already initialized display, a startup polling function (Improv), and a transfer-state function. The worker calls the transfer-state function on core 0; it must only read the current state, not draw or change it.
+- `videoSetup` borrows an already initialized display, a startup polling function (Improv), and a pause-state function. The worker calls the pause-state function on core 0; it must only read the current state, not draw or change it. The sketch requests a pause during transfer and screen-off auto-sleep; auto-sleep resumes the existing pipeline without restarting the worker.
 - The UI borrows the catalog through `videoEntries()` and requests switches through `videoSelect()`. It must not free preview pixels or retain catalog-entry references across upload/deletion.
 - `videoPoll(active)` draws at most one frame on core 1, only when the Playback screen is active. Button and motion polling remain in the sketch and continue even if video initialization fails.
 - `videoStop()` asks the worker to close the file and `SD_MMC.end()` before deep sleep; it waits up to 500 ms for the worker's `stopped` flag (or unmounts directly if the worker never started).

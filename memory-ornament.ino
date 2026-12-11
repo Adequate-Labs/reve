@@ -508,15 +508,21 @@ void pollButtons() {
   }
 }
 
+static volatile bool sleeping = false;
+
 bool transferActive() {
-  return screen == TRANSFER;
+  return screen == TRANSFER || sleeping;
+}
+
+bool wakeButtonPressed() {
+  if (digitalRead(0) == LOW) return true;
+  int input = readExpander(0);
+  return input >= 0 && (input & PWR_MASK);
 }
 
 void setup() {
   Serial.begin(115200);
-  powerCheckEscalation();   // timer wake -> full power off, never returns
   Serial.printf("Wake cause: %d\n", esp_sleep_get_wakeup_cause());
-  powerVerifyMotionWake();  // WoM bump without a real shake -> re-sleep
   uint32_t bootWait = millis() + 2000;
   while (millis() < bootWait) {   // catch Improv probes sent right after flashing
     improvPoll();
@@ -571,11 +577,15 @@ void loop() {
   }
   uint32_t limit = SLEEP_MS[constrain(setSleep, 0, 5)];
   if (limit && millis() - lastActivityMs >= limit) {
+    sleeping = true;
     gfx->displayOff();
-    // Shake-to-wake armed when the setting is On: WoM wakes on any bump,
-    // but powerVerifyMotionWake() re-sleeps unless a real reciprocating
-    // shake follows — keep shaking until the screen lights.
-    powerSleep(setShakeWake == 1);      // never returns
+    powerSleep(setShakeWake == 1, wakeButtonPressed);
+    gfx->displayOn();
+    applyBrightness(setBright);
+    while (wakeButtonPressed()) delay(5);
+    for (auto &button : buttons) button = {};
+    lastActivityMs = millis();
+    sleeping = false;
   }
   videoPoll(screen == PLAYBACK);
 }
