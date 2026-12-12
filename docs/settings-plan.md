@@ -75,9 +75,11 @@ as `settings/sleep` (index into `SLEEP_OPTS`/`SLEEP_MS`).
   GPIO0 wakes it directly on a bottom-button press. A 20 ms timer briefly
   wakes the processor to read the top button on the TCA9554 expander; if no
   button is pressed, it sleeps again. The published board pin mapping has
-  no expander interrupt routed to an ESP32 GPIO. A temporary
-  `SLEEP_POWER_TEST` changes the check interval during the first three
-  minutes of each sleep; see the [measurement procedure](power.md#temporary-sleep-current-comparison).
+  no expander interrupt routed to an ESP32 GPIO. Temporary diagnostics
+  currently override normal sleep: `CHIP_SLEEP_POWER_TEST` enters chip
+  deep sleep with bottom-button-only wake and no 3-day escalation.
+  `SLEEP_POWER_TEST` (currently disabled) compares light-sleep check intervals.
+  Disable both flags before release; see the [measurement procedure](power.md#temporary-sleep-current-comparison).
 - No motion is sampled and shaking cannot wake the device. On wake, timer
   and GPIO wake sources are disabled and `videoResume()` releases the worker.
   A sleep API failure is logged and returns to the UI, not an awake polling loop.

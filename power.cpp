@@ -3,6 +3,7 @@
 #include <Wire.h>
 #include <esp_sleep.h>
 #include <driver/gpio.h>
+#include <driver/rtc_io.h>
 #include "pin_config.h"
 #include "XPowersLib.h"
 #include "video.h"
@@ -11,7 +12,8 @@
 // After this long asleep, wake briefly and shut down via the PMU
 // ("deep sleep": full power off, only PWR button or USB revives).
 static const uint32_t ESCALATE_MS = 3UL * 24 * 3600 * 1000;
-static const bool SLEEP_POWER_TEST = true;
+static const bool CHIP_SLEEP_POWER_TEST = true;
+static const bool SLEEP_POWER_TEST = false;
 static const uint32_t SLEEP_CHECK_US[] = {20000, 200000, 2000000, 20000};
 
 static XPowersPMU pmu;
@@ -24,6 +26,10 @@ static void pmuBegin() {
 }
 
 void powerSetup() {
+  if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0) {
+    rtc_gpio_deinit(GPIO_NUM_0);
+    pinMode(0, INPUT_PULLUP);
+  }
   pmuBegin();
 }
 
@@ -39,6 +45,18 @@ void powerSleep(bool (*buttonPressed)()) {
   transferShutdown();
   if (!videoPause()) {
     Serial.println("Sleep cancelled: video worker did not pause");
+    return;
+  }
+  if (CHIP_SLEEP_POWER_TEST) {
+    esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+    esp_err_t error = esp_sleep_enable_ext0_wakeup(GPIO_NUM_0, 0);
+    if (error == ESP_OK) {
+      Serial.println("Chip deep-sleep power test: bottom button reboots; no timer or top-button wake");
+      Serial.flush();
+      esp_deep_sleep_start();
+    }
+    Serial.printf("Chip deep-sleep test failed: %s\n", esp_err_to_name(error));
+    videoResume();
     return;
   }
   Serial.printf("Entering light sleep (%d%% battery)\n", powerBatteryPercent());
