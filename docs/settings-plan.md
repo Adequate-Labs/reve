@@ -67,11 +67,18 @@ as `settings/sleep` (index into `SLEEP_OPTS`/`SLEEP_MS`).
 - `lastActivityMs` resets on every debounced button change and every
   detected shake, and is held fresh while `screen == TRANSFER` so uploads
   are never interrupted.
-- On timeout the sketch pauses the video worker through its existing
-  pause callback, turns the display off, and calls `powerSleep()`.
-- `powerSleep()` stops Wi-Fi and polls both buttons every 5 ms. It does not
-  sample motion or wake on shaking. The processor remains active;
-  this is screen-off auto-sleep, not ESP32 chip sleep.
+- On timeout the sketch turns the display off and calls `powerSleep()`.
+  It stops Wi-Fi and calls `videoPause()` to wait for the worker to finish
+  its current operation and block. If the worker does not acknowledge within
+  500 ms, cancel sleep rather than sleeping during an SD operation.
+- `powerSleep()` uses ESP32 light sleep, retaining RAM and playback state.
+  GPIO0 wakes it directly on a bottom-button press. A 20 ms timer briefly
+  wakes the processor to read the top button on the TCA9554 expander; if no
+  button is pressed, it sleeps again. The published board pin mapping has
+  no expander interrupt routed to an ESP32 GPIO.
+- No motion is sampled and shaking cannot wake the device. On wake, timer
+  and GPIO wake sources are disabled and `videoResume()` releases the worker.
+  A sleep API failure is logged and returns to the UI, not an awake polling loop.
 - Either button wakes the display. The wake press is consumed until release
   so it does not also navigate a menu. Playback and the current screen resume
   without a reboot; any wake resets `lastActivityMs`.

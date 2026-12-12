@@ -17,6 +17,8 @@ int videoCurrent();
 bool videoCanSelect();
 bool videoSelect(int index);
 void videoSlideshow(bool on);   // true: cycle videos at EOF; false: loop one
+bool videoPause();
+void videoResume();
 void videoStop();               // stop the worker and release SD before sleep
 String videoJson();
 void videoUploaded(const String &path);

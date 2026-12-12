@@ -514,10 +514,8 @@ void pollButtons() {
   }
 }
 
-static volatile bool sleeping = false;
-
 bool transferActive() {
-  return screen == TRANSFER || sleeping;
+  return screen == TRANSFER;
 }
 
 bool wakeButtonPressed() {
@@ -582,7 +580,6 @@ void loop() {
   }
   uint32_t limit = SLEEP_MS[constrain(setSleep, 0, 5)];
   if (limit && millis() - lastActivityMs >= limit) {
-    sleeping = true;
     gfx->displayOff();
     powerSleep(wakeButtonPressed);
     gfx->displayOn();
@@ -590,7 +587,6 @@ void loop() {
     while (wakeButtonPressed()) delay(5);
     for (auto &button : buttons) button = {};
     lastActivityMs = millis();
-    sleeping = false;
   }
   videoPoll(screen == PLAYBACK);
 }

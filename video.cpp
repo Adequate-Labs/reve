@@ -38,6 +38,9 @@ static volatile int fadeStep = 0;        // blended steps drawn (core 1)
 static bool playbackReady = false;
 static volatile bool stopping = false;   // worker exits on next loop
 static volatile bool stopped = false;    // worker has released the SD
+static TaskHandle_t worker = nullptr;
+static volatile bool pauseRequested = false;
+static volatile bool paused = false;
 
 // --- chunked SD reader: fetch 16 KB at a time ---
 static uint8_t rdbuf[16 * 1024];
@@ -163,6 +166,12 @@ static void workerTask(void *arg) {
       SD_MMC.end();
       stopped = true;
       vTaskDelete(NULL);
+    }
+    if (pauseRequested) {
+      paused = true;
+      ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+      paused = false;
+      continue;
     }
     if (isTransferring()) {   // SD bus belongs to uploads while transferring
       vTaskDelay(20);
@@ -295,7 +304,7 @@ void videoSetup(Arduino_GFX &display, void (*pollStartup)(), bool (*transferActi
   rdLen = rdPos = 0;
   state[0] = state[1] = ST_EMPTY;
   Serial.println("Playing: " + String(video.name()));
-  playbackReady = xTaskCreatePinnedToCore(workerTask, "worker", 4096, NULL, 1, NULL, 0) == pdPASS;
+  playbackReady = xTaskCreatePinnedToCore(workerTask, "worker", 4096, NULL, 1, &worker, 0) == pdPASS;
   if (!playbackReady) Serial.println("Video worker failed to start");
 }
 
@@ -364,8 +373,23 @@ bool videoSelect(int index) {
 
 void videoSlideshow(bool on) { slideshow = on; }
 
+bool videoPause() {
+  if (!playbackReady) return true;
+  pauseRequested = true;
+  for (int i = 0; i < 500 && !paused; i++) delay(1);
+  if (paused) return true;
+  videoResume();
+  return false;
+}
+
+void videoResume() {
+  pauseRequested = false;
+  if (worker) xTaskNotifyGive(worker);
+}
+
 void videoStop() {
   stopping = true;
   if (!playbackReady) { video.close(); SD_MMC.end(); return; }
+  if (worker) xTaskNotifyGive(worker);
   for (int i = 0; i < 500 && !stopped; i++) delay(1);
 }

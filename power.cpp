@@ -2,6 +2,7 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <esp_sleep.h>
+#include <driver/gpio.h>
 #include "pin_config.h"
 #include "XPowersLib.h"
 #include "video.h"
@@ -34,18 +35,33 @@ bool powerCharging() {
 
 void powerSleep(bool (*buttonPressed)()) {
   transferShutdown();
-  Serial.printf("Entering sleep (%d%% battery)\n", powerBatteryPercent());
+  if (!videoPause()) {
+    Serial.println("Sleep cancelled: video worker did not pause");
+    return;
+  }
+  Serial.printf("Entering light sleep (%d%% battery)\n", powerBatteryPercent());
+  Serial.flush();
+  esp_err_t error = gpio_wakeup_enable(GPIO_NUM_0, GPIO_INTR_LOW_LEVEL);
+  if (error == ESP_OK) error = esp_sleep_enable_gpio_wakeup();
+  if (error == ESP_OK) error = esp_sleep_enable_timer_wakeup(20000);
   uint32_t started = millis();
-  for (;;) {
-    if (buttonPressed()) return;
+  while (error == ESP_OK) {
+    if (buttonPressed()) break;
     if (millis() - started >= ESCALATE_MS) {
       videoStop();
       Serial.println("Escalating to deep sleep (full power off)");
       Serial.flush();
       if (pmuReady) pmu.shutdown();
       delay(100);
+      esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
       esp_deep_sleep_start();
     }
-    delay(5);
+    error = esp_light_sleep_start();
   }
+  gpio_wakeup_disable(GPIO_NUM_0);
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_GPIO);
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_TIMER);
+  videoResume();
+  if (error != ESP_OK && error != ESP_ERR_SLEEP_REJECT)
+    Serial.printf("Light sleep failed: %s\n", esp_err_to_name(error));
 }
