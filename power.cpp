@@ -11,6 +11,8 @@
 // After this long asleep, wake briefly and shut down via the PMU
 // ("deep sleep": full power off, only PWR button or USB revives).
 static const uint32_t ESCALATE_MS = 3UL * 24 * 3600 * 1000;
+static const bool SLEEP_POWER_TEST = true;
+static const uint32_t SLEEP_CHECK_US[] = {20000, 200000, 2000000, 20000};
 
 static XPowersPMU pmu;
 static bool pmuReady = false;
@@ -40,14 +42,27 @@ void powerSleep(bool (*buttonPressed)()) {
     return;
   }
   Serial.printf("Entering light sleep (%d%% battery)\n", powerBatteryPercent());
+  if (SLEEP_POWER_TEST)
+    Serial.println("Sleep power test: 20 / 200 / 2000 ms checks, 60 s each, then 20 ms; bottom button exits");
   Serial.flush();
   esp_err_t error = gpio_wakeup_enable(GPIO_NUM_0, GPIO_INTR_LOW_LEVEL);
   if (error == ESP_OK) error = esp_sleep_enable_gpio_wakeup();
-  if (error == ESP_OK) error = esp_sleep_enable_timer_wakeup(20000);
+  if (error == ESP_OK) error = esp_sleep_enable_timer_wakeup(SLEEP_CHECK_US[0]);
   uint32_t started = millis();
+  uint32_t stage = 0;
   while (error == ESP_OK) {
     if (buttonPressed()) break;
-    if (millis() - started >= ESCALATE_MS) {
+    uint32_t elapsed = millis() - started;
+    uint32_t nextStage = SLEEP_POWER_TEST ? min(elapsed / 60000UL, 3UL) : 0;
+    if (nextStage != stage) {
+      stage = nextStage;
+      error = esp_sleep_enable_timer_wakeup(SLEEP_CHECK_US[stage]);
+      Serial.printf("Sleep power test: %lu s, button checks every %lu ms\n",
+                    elapsed / 1000UL, SLEEP_CHECK_US[stage] / 1000UL);
+      Serial.flush();
+      if (error != ESP_OK) break;
+    }
+    if (elapsed >= ESCALATE_MS) {
       videoStop();
       Serial.println("Escalating to deep sleep (full power off)");
       Serial.flush();
