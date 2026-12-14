@@ -18,7 +18,16 @@ body.busy #spin{display:inline-block}
 #pv{width:100%;display:block}
 #box{position:absolute;border:2px solid #0af;box-shadow:0 0 0 9999px rgba(0,0,0,.45);
  cursor:move;box-sizing:border-box}
-input[type=range]{width:100%}
+#strip{position:relative;height:52px;background:#000;border-radius:8px;overflow:hidden;
+ touch-action:none;user-select:none}
+#strip img{width:12.5%;height:100%;object-fit:cover;pointer-events:none}
+.dim{position:absolute;top:0;bottom:0;background:rgba(0,0,0,.55);pointer-events:none}
+#sel{position:absolute;top:0;bottom:0;border:2px solid #fff;border-radius:8px;
+ box-sizing:border-box}
+.hd{position:absolute;top:0;bottom:0;width:18px;background:#fff;color:#000;
+ display:flex;align-items:center;justify-content:center;font-weight:bold}
+#hl{left:-2px;border-radius:6px 0 0 6px;cursor:ew-resize}
+#hr{right:-2px;border-radius:0 6px 6px 0;cursor:ew-resize}
 </style></head><body>
 <h2>Memory Ornament</h2>
 <div id="picker">
@@ -28,9 +37,10 @@ input[type=range]{width:100%}
 </div>
 <div id="editor">
  <div id="stage"><video id="pv" muted playsinline></video><div id="box"></div></div>
- <p>Trim: <span id="tr"></span><br>
- <input type="range" id="t0"><input type="range" id="t1"></p>
- <p>Drag the blue box to choose the crop area.</p>
+ <p><span id="tr"></span></p>
+ <div id="strip"><div class="dim" id="dL"></div><div class="dim" id="dR"></div>
+ <div id="sel"><div class="hd" id="hl">&lsaquo;</div><div class="hd" id="hr">&rsaquo;</div></div></div>
+ <p>Drag the ends of the white strip to trim. Drag the blue box to choose the crop area.</p>
  <button id="save">Save</button>
 </div>
 <div id="log"></div>
@@ -63,29 +73,58 @@ function renderList(){
 
 // --- per-file editor ---
 const pv=document.getElementById('pv'),box=document.getElementById('box'),
- t0=document.getElementById('t0'),t1=document.getElementById('t1'),tr=document.getElementById('tr');
-let cur=null,side=0;
+ strip=document.getElementById('strip'),sel=document.getElementById('sel'),
+ dL=document.getElementById('dL'),dR=document.getElementById('dR'),
+ hl=document.getElementById('hl'),hr=document.getElementById('hr'),tr=document.getElementById('tr');
+let cur=null,side=0,dur=0,f0=0,f1=1;
 async function openEditor(it,metaEl){
  cur={it,metaEl};
  document.getElementById('picker').style.display='none';
  document.getElementById('editor').style.display='block';
- if(!pv.src||cur.url!==it._url){it._url=it._url||URL.createObjectURL(it.file);pv.src=it._url;cur.url=it._url}
+ it._url=it._url||URL.createObjectURL(it.file);pv.src=it._url;
  await new Promise((r,j)=>{pv.onloadedmetadata=r;pv.onerror=()=>j(new Error('cannot read this file'))});
- const d=pv.duration;
+ dur=pv.duration;
  side=Math.min(pv.videoWidth,pv.videoHeight);
- const e=it.edit||{t0:0,t1:Math.min(d,MAXS),sx:(pv.videoWidth-side)/2,sy:(pv.videoHeight-side)/2};
- // slider range is milliseconds so short videos still get fine control
- for(const t of[t0,t1]){t.min=0;t.max=Math.round(Math.min(d,MAXS)*1000);t.step=100}
- t0.value=e.t0*1000;t1.value=e.t1*1000;
- updTrim();placeBox(e.sx,e.sy);
+ const e=it.edit||{t0:0,t1:Math.min(dur,MAXS),sx:(pv.videoWidth-side)/2,sy:(pv.videoHeight-side)/2};
+ f0=e.t0/dur;f1=e.t1/dur;
+ updSel();placeBox(e.sx,e.sy);
+ strip.querySelectorAll('img').forEach(i=>i.remove());
+ thumbs(0,cur);
 }
-function updTrim(){
- let a=+t0.value,b=+t1.value;
- if(a>b-100){if(document.activeElement===t0)t0.value=a=b-100;else t1.value=b=a+100}
- tr.textContent=(a/1000).toFixed(1)+'s - '+(b/1000).toFixed(1)+'s';
- pv.currentTime=(document.activeElement===t0?a:b)/1000;
+// filmstrip: 8 thumbnails spread across the video; drawn one seek at a time
+async function thumbs(i,mine){
+ if(i>=8||cur!==mine)return;
+ pv.currentTime=dur*i/8;await new Promise(r=>pv.onseeked=r);
+ const c=document.createElement('canvas');c.height=40;c.width=Math.max(8,Math.round(40*pv.videoWidth/pv.videoHeight));
+ c.getContext('2d').drawImage(pv,0,0,c.width,c.height);
+ const img=new Image();img.src=c.toDataURL();strip.insertBefore(img,dL);
+ thumbs(i+1,mine);
 }
-t0.oninput=t1.oninput=updTrim;
+// selection window is a fraction of duration: f0..f1, min gap 0.1s, max span MAXS
+function updSel(){
+ const mn=0.1/dur,mx=Math.min(1,MAXS/dur);
+ f1=Math.min(Math.max(f1,f0+mn),f0+mx,1);
+ f0=Math.min(Math.max(f0,0),f1-mn);
+ sel.style.left=f0*100+'%';sel.style.width=(f1-f0)*100+'%';
+ dL.style.width=f0*100+'%';dR.style.left=f1*100+'%';dR.style.width=(1-f1)*100+'%';
+ tr.textContent='Trim: '+(f0*dur).toFixed(1)+'s - '+(f1*dur).toFixed(1)+'s';
+}
+function fracAt(x){const r=strip.getBoundingClientRect();return Math.min(1,Math.max(0,(x-r.left)/r.width))}
+let td=null;
+function tstart(mode){return e=>{td={mode,x:fracAt(e.clientX),f0,f1};sel.setPointerCapture(e.pointerId)}}
+hl.addEventListener('pointerdown',tstart('l'));
+hr.addEventListener('pointerdown',tstart('r'));
+sel.addEventListener('pointerdown',e=>{if(!e.target.classList.contains('hd'))tstart('m')(e)});
+sel.addEventListener('pointermove',e=>{
+ if(!td)return;
+ const d=fracAt(e.clientX)-td.x;
+ if(td.mode==='l')f0=td.f0+d;
+ else if(td.mode==='r')f1=td.f1+d;
+ else{const w=td.f1-td.f0;f0=Math.min(1-w,Math.max(0,td.f0+d));f1=f0+w}
+ updSel();
+ pv.currentTime=(td.mode==='r'?f1:f0)*dur;
+});
+sel.addEventListener('pointerup',()=>td=null);
 // crop box is a fixed-size square; only its position changes
 function scale(){return pv.clientWidth/pv.videoWidth}
 function placeBox(sx,sy){
@@ -105,10 +144,11 @@ box.addEventListener('pointermove',e=>{
 });
 box.addEventListener('pointerup',()=>drag=null);
 document.getElementById('save').onclick=()=>{
- cur.it.edit={t0:+t0.value/1000,t1:+t1.value/1000,sx:box._sx,sy:box._sy};
+ cur.it.edit={t0:f0*dur,t1:f1*dur,sx:box._sx,sy:box._sy};
  cur.metaEl.textContent='edited';
  document.getElementById('editor').style.display='none';
  document.getElementById('picker').style.display='block';
+ cur=null; // stops the thumbnail loop
  pv.removeAttribute('src');pv.load();
 };
 
