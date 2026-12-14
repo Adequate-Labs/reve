@@ -13,74 +13,32 @@ USB power.
 | --- | --- | --- |
 | Playing a video | 82 mA | ~13 hours |
 | Sitting in a menu | ~50 mA | ~22 hours |
-| Asleep (light sleep, 20 ms button checks) | Latest test: 11 mA from USB, no battery attached; previously 56 mA | Not yet measured on battery |
+| Asleep (light sleep, 500 ms button checks) | Expected ~6–7 mA from USB; 2-second-check test was 5.9 mA | Not yet measured |
 | Deep sleep (fully off) | ~1 mA or less | ~5 weeks or more |
 
-## Temporary sleep-current comparison
+## Measured sleep currents
 
-### Current test: chip deep sleep, bottom-button wake only
+USB meter readings with no battery attached (not battery-side readings,
+and not verified averages):
 
-`CHIP_SLEEP_POWER_TEST` in `power.cpp` is temporarily `true` and
-`SLEEP_POWER_TEST` is `false`. When auto-sleep starts, the display and Wi-Fi
-turn off and the video worker pauses as before. Instead of light sleep,
-the ESP32 enters chip deep sleep with GPIO0 low (bottom button) as its only
-wake source. No periodic checks run. No peripheral rail settings are
-changed, the SD card stays powered and mounted up to entry, and this test
-does not call the PMU's full power-off function.
+| Configuration | USB current |
+| --- | --- |
+| Fully awake polling (earlier design) | 226 mA |
+| Light sleep, 20 ms button checks | 11 mA (earlier run read 56 mA; difference unexplained) |
+| Light sleep, 200 ms checks | ~7 mA |
+| Light sleep, 2 s checks | 5.9 mA |
+| Chip deep sleep, bottom-button wake only, peripherals unchanged | 4.0 mA |
 
-Use the same USB supply and meter, with no battery attached. Let the screen
-go dark, wait about 30 seconds for the meter to settle, and record the
-current or its range. Then tap the bottom button and check that it boots.
-Top-button taps and shaking will not wake this test. The normal 3-day
-full-power-off countdown is bypassed in this diagnostic mode.
+Frequent wake/check cycles add to the light-sleep baseline. Deep sleep
+saves only ~2 mA over slow light-sleep checks but loses top-button wake,
+instant resume, and adds multi-second boot latency. The board offers no
+route from the expander's interrupt output to an ESP32 GPIO, so periodic
+checks are the only way to wake on the top button while preserving state.
 
-Compare the reading with 5.9 mA from the 2-second light-sleep test. A lower
-reading shows a benefit from chip deep sleep, but does not identify a
-particular peripheral: retained processor state and pin behavior can also
-differ between chip sleep modes. USB may disconnect during chip sleep;
-do not open a reconnecting serial monitor during the measurement.
-
-Disable `CHIP_SLEEP_POWER_TEST` before release to restore normal light
-sleep and top-button wake. Both diagnostic flags must be `false` for
-normal 20 ms button checks.
-
-### Previous test: light-sleep check intervals
-
-With `CHIP_SLEEP_POWER_TEST` disabled and `SLEEP_POWER_TEST` enabled, each
-new auto-sleep runs this sequence, timed from sleep entry:
-
-| Time asleep | Button-check interval | USB current, no battery |
-| --- | --- | --- |
-| 0–60 seconds | 20 ms | 11 mA at 50 s |
-| 60–120 seconds | 200 ms | About 7 mA on recheck (initial 39 mA report corrected) |
-| 120–180 seconds | 2000 ms | 5.9 mA at 170 s |
-| After 180 seconds | 20 ms again | 11 mA at 230 s |
-
-These are reported meter readings, not confirmed time averages. The
-corrected results decrease as checks become less frequent, suggesting
-wake/check overhead contributes. The two 20 ms readings agree, but the
-difference from the earlier 56 mA baseline is unexplained. These results
-do not establish battery runtime or identify the remaining load.
-
-Use the same USB meter and supply with no battery attached. Start a timer
-when the screen goes dark, leave the device untouched, and record the
-average near the end of each minute (or the range if the meter fluctuates).
-The screen stays off between stages; serial logs announce transitions but
-a serial monitor is not needed.
-Use the bottom button to end the test: its direct wake stays enabled in
-all stages. Short top-button taps may be missed in the slower stages.
-Waking and sleeping again restarts the sequence.
-
-Only the timer interval changes; display, Wi-Fi, video pause, and peripheral
-power states stay the same. A large drop with slower checks points toward
-wake/check overhead. Similar readings point toward a baseline cost that
-needs a separate test; they do not by themselves identify a particular
-peripheral. A return to the original reading after 180 seconds checks for
-drift in the supply or meter. These measurements do not estimate battery
-runtime directly.
-
-Set `SLEEP_POWER_TEST` back to `false` after the comparison and before any
-release; that keeps 20 ms checks throughout sleep.
+**Current setting:** 500 ms checks (`TOP_CHECK_US` in `power.cpp`). The
+bottom button still wakes instantly on its edge; a top-button wake needs
+the press to overlap a check, i.e. a short press-and-hold rather than a
+quick tap.
 
 ## The three power states
 
@@ -89,20 +47,14 @@ power; darker videos and lower brightness last longer.
 
 **Asleep** — after the Auto sleep timeout (Settings → Auto sleep), the
 screen turns off and playback pauses. A quick tap of either button wakes it
-up. Shaking does not wake it. The video worker is blocked and both processor
-cores enter ESP32 light sleep, retaining memory so playback can resume.
-The bottom button wakes the processor directly. A timer wakes it every
-20 ms to briefly check the top button through its I/O expander, then sleep
-again if neither button is pressed. The published board pin mapping does
-not provide an ESP32 GPIO for the expander's interrupt output.
-
-This replaces the continuously awake polling version, which was reported
-to draw 226 mA. With 20 ms light-sleep checks, the initial report was
-56 mA from USB; the later staged test read 11 mA in both 20 ms stages.
-No battery was attached, so no charging current is included. The difference
-between these runs is unexplained; these are not battery-side readings.
-The older 4.3 mA chip-sleep measurement does not apply to this mode.
-Button wake has been checked on hardware; battery runtime is not yet measured.
+up — the bottom button with a quick tap, the top button with a short
+press-and-hold (it is only checked every 500 ms). Shaking does not wake it.
+The video worker is blocked and both processor cores enter ESP32 light
+sleep, retaining memory so playback resumes instantly. The bottom button
+wakes the processor directly. A timer wakes it every 500 ms to briefly
+check the top button through its I/O expander, then sleep again if neither
+button is pressed. The published board pin mapping does not provide an
+ESP32 GPIO for the expander's interrupt output.
 
 **Deep sleep** — if the ornament stays asleep for 3 days, it gives up
 waiting and cuts its own power completely. In this state nothing is

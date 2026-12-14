@@ -72,14 +72,14 @@ as `settings/sleep` (index into `SLEEP_OPTS`/`SLEEP_MS`).
   its current operation and block. If the worker does not acknowledge within
   500 ms, cancel sleep rather than sleeping during an SD operation.
 - `powerSleep()` uses ESP32 light sleep, retaining RAM and playback state.
-  GPIO0 wakes it directly on a bottom-button press. A 20 ms timer briefly
-  wakes the processor to read the top button on the TCA9554 expander; if no
-  button is pressed, it sleeps again. The published board pin mapping has
-  no expander interrupt routed to an ESP32 GPIO. Temporary diagnostics
-  currently override normal sleep: `CHIP_SLEEP_POWER_TEST` enters chip
-  deep sleep with bottom-button-only wake and no 3-day escalation.
-  `SLEEP_POWER_TEST` (currently disabled) compares light-sleep check intervals.
-  Disable both flags before release; see the [measurement procedure](power.md#temporary-sleep-current-comparison).
+  GPIO0 wakes it directly on a bottom-button press. A 500 ms timer
+  (`TOP_CHECK_US`) briefly wakes the processor to read the top button on
+  the TCA9554 expander; if no button is pressed, it sleeps again. The
+  published board pin mapping has no expander interrupt routed to an
+  ESP32 GPIO, so periodic checks are required — a top wake is a short
+  press-and-hold, not a quick tap. 500 ms was chosen from measured
+  currents: 20 ms → 11 mA, 200 ms → ~7 mA, 2 s → 5.9 mA, chip deep
+  sleep → 4.0 mA (see [power.md](power.md)).
 - No motion is sampled and shaking cannot wake the device. On wake, timer
   and GPIO wake sources are disabled and `videoResume()` releases the worker.
   A sleep API failure is logged and returns to the UI, not an awake polling loop.
