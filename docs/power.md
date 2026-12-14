@@ -13,7 +13,7 @@ USB power.
 | --- | --- | --- |
 | Playing a video | 82 mA | ~13 hours |
 | Sitting in a menu | ~50 mA | ~22 hours |
-| Asleep (light sleep, 500 ms button checks) | Expected ~6–7 mA from USB; 2-second-check test was 5.9 mA | Not yet measured |
+| Asleep (light sleep, 500 ms button checks) | 6.2 mA from USB, no battery attached | Not yet measured |
 | Deep sleep (fully off) | ~1 mA or less | ~5 weeks or more |
 
 ## Measured sleep currents
@@ -26,6 +26,7 @@ and not verified averages):
 | Fully awake polling (earlier design) | 226 mA |
 | Light sleep, 20 ms button checks | 11 mA (earlier run read 56 mA; difference unexplained) |
 | Light sleep, 200 ms checks | ~7 mA |
+| Light sleep, 500 ms checks (current setting) | 6.2 mA |
 | Light sleep, 2 s checks | 5.9 mA |
 | Chip deep sleep, bottom-button wake only, peripherals unchanged | 4.0 mA |
 
