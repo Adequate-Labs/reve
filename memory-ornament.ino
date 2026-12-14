@@ -570,8 +570,10 @@ void loop() {
     // Shake to play: during playback (past the post-boot settle) a shake
     // switches videos — Random picks a different one, Next advances.
     if (screen == PLAYBACK && setShakeVideo != 2 && millis() > 3000) {
+      static uint32_t lastSwitchMs = 0;
       int n = videoEntries().size();
-      if (n > 1 && videoCanSelect()) {
+      if (n > 1 && videoCanSelect() && millis() - lastSwitchMs >= 1000) {
+        lastSwitchMs = millis();
         int next = setShakeVideo == 1 ? (videoCurrent() + 1) % n
                                       : (videoCurrent() + 1 + random(n - 1)) % n;
         videoSelect(next);
