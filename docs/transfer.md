@@ -101,11 +101,14 @@ Leaving the screen pauses the server but does not disconnect Wi-Fi.
 The heavy work happens in the browser, not on the device.
 The page is plain HTML and JavaScript served from flash (`TRANSFER_PAGE` in `transfer_page.h`, included only by `transfer.cpp`).
 
+Selected files collect in a list first; nothing converts until the Upload button is pressed.
+Each file has an Edit button that opens a small editor: two sliders pick the start and end of the clip (trim), and a draggable square picks which part of the frame becomes the 466×466 crop. The square is fixed size — only its position moves. Files never opened in the editor keep the defaults: the whole clip and a center crop.
+
 ```mermaid
 flowchart LR
     subgraph Browser["Browser, per video file"]
-        V["video element loads file"] --> K["Seek to each time step: 0, 1/15, 2/15 ..."]
-        K --> C["Draw center-square crop on a 466 x 466 canvas"]
+        V["video element loads file"] --> K["Seek from trim start to trim end, 1/15 s steps"]
+        K --> C["Draw chosen square crop on a 466 x 466 canvas"]
         C --> J["canvas.toBlob: JPEG quality 0.6"]
         J --> A["Wrap all JPEGs in an AVI container in memory"]
         A --> P["POST to /upload"]
