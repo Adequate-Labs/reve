@@ -73,6 +73,8 @@ async function convert(file){
 document.getElementById('go').onclick=async()=>{
  const files=document.getElementById('f').files;
  const go=document.getElementById('go');
+ if(!files.length)return;
+ let uploaded=0;
  go.disabled=true;document.body.classList.add('busy');
  for(const file of files){
   const name=file.name.replace(/\.[^.]+$/,'').replace(/[^\w.-]/g,'_')+'.avi';
@@ -82,9 +84,11 @@ document.getElementById('go').onclick=async()=>{
    log('Uploading '+name+' ('+(avi.length>>10)+' KB) ...');
    const fd=new FormData();fd.append('file',new Blob([avi]),name);
    const r=await fetch('/upload',{method:'POST',body:fd});
+   if(r.ok)uploaded++;
    log(r.ok?'Done: '+name:'Upload failed: '+r.status);
   }catch(e){log('Error on '+file.name+': '+e.message)}
  }
+ log(uploaded===files.length?'All videos uploaded.':'Batch complete: '+uploaded+' of '+files.length+' videos uploaded. See errors above.');
  go.disabled=false;document.body.classList.remove('busy');
 };
 </script></body></html>
