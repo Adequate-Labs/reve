@@ -210,10 +210,6 @@ void drawMenuControls() {
         ui->drawLine(404, y - 6 + stroke, 398, y + stroke, 0x32E9);
         ui->drawLine(398, y + stroke, 404, y + 6 + stroke, 0x32E9);
         ui->drawLine(398, y + stroke, 409, y + stroke, 0x32E9);
-      } else if (screen == VIDEOS) {
-        ui->drawLine(398 + stroke, y - 6, 407 + stroke, y, 0x32E9);
-        ui->drawLine(407 + stroke, y, 398 + stroke, y + 6, 0x32E9);
-        ui->drawLine(398 + stroke, y - 6, 398 + stroke, y + 6, 0x32E9);
       } else {
         ui->drawLine(395, y + stroke, 400, y + 5 + stroke, 0x32E9);
         ui->drawLine(400, y + 5 + stroke, 408, y - 5 + stroke, 0x32E9);
