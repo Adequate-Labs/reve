@@ -121,6 +121,31 @@ Conversion is capped at 180 seconds per video.
 Uploaded files go to the root of the SD card and appear in the Videos screen right away, preview included.
 The page also guards against codecs the browser cannot decode: if every sampled canvas pixel stays black, conversion aborts with an error instead of uploading an all-black AVI.
 
+## Upload API contract (v1)
+
+This is the interface the companion app and any other client implement against.
+It is versioned so an app can tell when firmware is too old; changes that break existing clients bump the version.
+
+The server runs on port 80 while the Transfer screen is open.
+In station mode the base URL is `http://<device-ip>` (also `http://ornament.local` where mDNS resolves).
+A hotspot mode is planned ([ADR 0011](adr/0011-softap-transport-for-transfer.md)); the routes below are identical in both modes.
+
+| Route | Method | Description |
+| --- | --- | --- |
+| `/` | GET | The browser upload page (`text/html`). Apps can ignore it. |
+| `/list` | GET | JSON array of video filenames, e.g. `["lady.avi","clip.avi"]` |
+| `/upload` | POST | Multipart file upload. Writes bytes to `/name.avi` on the SD card as they arrive. Returns `200 "ok"`. |
+| `/delete?name=<file>` | GET | Deletes `/name` from the SD card. `400` if `name` is missing. |
+
+Rules a client must follow:
+
+- Filenames are sanitized on the device: only letters, digits, `.`, `-`, `_` survive; anything else is dropped. `.avi` is appended if missing. Send clean names and expect the sanitized result back in `/list`.
+- The payload must be the marker-scannable MJPEG AVI the player expects (see `video-player.md`). The server does not validate the format — a bad file stores fine and fails at playback.
+- One client at a time; writes are not queued. Uploads only proceed while the Transfer screen is open.
+- No authentication. Anyone who can reach the server can list, upload, and delete.
+
+Planned contract additions (not implemented): a `GET /version` route returning the contract version, and the hotspot transport itself.
+
 ## Memory and flash use
 
 The web features roughly doubled the sketch size (about 87% of flash).
