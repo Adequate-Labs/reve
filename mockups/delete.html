@@ -79,7 +79,7 @@
 <h1>Deleting videos, three ways.</h1>
 <p class="lede">No touchscreen: PWR tap cycles down, a 0.7&nbsp;s PWR hold acts, BOOT tap
 goes back. All three stay inside the existing Videos/menu screens — nothing new to learn.
-The confirm step always shows <i>what</i> will be deleted before it happens.</p>
+Batch flows (A, C) confirm before deleting; B deletes immediately.</p>
 <p class="hint">Tap = move · hold top = act · tap bottom = back</p>
 
 <section id="cA"><h2>A · Select mode <span class="badge">checkboxes</span></h2>
@@ -103,7 +103,7 @@ The confirm step always shows <i>what</i> will be deleted before it happens.</p>
   <p class="note">Holding a card no longer plays immediately — it opens a small
   <b>Play / Delete</b> submenu (the same pattern Settings uses for enum rows).
   One extra hold before playback, but zero new screens or modes; delete is
-  one-at-a-time with a confirm.</p>
+  one-at-a-time and immediate — no confirm step.</p>
 </section>
 
 <section id="cC"><h2>C · Delete screen <span class="badge">menu entry</span></h2>
@@ -214,7 +214,6 @@ function flash(s){ s.flash=s.videos[s.sel].name; }
 
 // ---- B: hold a card -> Play/Delete submenu ----
 function renderB(s,p){
-  if(s.scr==='confirm') return renderConfirm(s,p);
   if(s.scr==='actions'){
     let h=`<div class="title" style="top:55px;font-size:13px">${s.videos[s.victim].name}</div>`;
     ['Play','Delete'].forEach((o,i)=>{
@@ -229,19 +228,17 @@ function renderB(s,p){
   return h+controls(p);
 }
 function actB(s,k,held){
-  if(s.scr==='confirm'){confirmAct(s,k,held,()=>{s.videos.splice(s.victim,1);s.marks.clear();
-    s.sel=Math.min(s.sel,s.videos.length-1);});return;}
   if(s.scr==='actions'){
     if(k===1){s.scr='list';return;}
     if(held){
       if(s.opt===0){s.sel=s.victim;flash(s);s.scr='list';}
-      else {s.marks=new Set([s.victim]);s.scr='confirm';}
+      else {s.videos.splice(s.victim,1);s.sel=Math.min(s.victim,s.videos.length-1);s.scr='list';}
     } else s.opt=(s.opt+1)%2;
     return;
   }
   if(k===1){s.scr='menu';return;}
   if(held){s.victim=s.sel;s.opt=0;s.scr='actions';}
-  else s.sel=(s.sel+1)%s.videos.length;
+  else if(s.videos.length) s.sel=(s.sel+1)%s.videos.length;
 }
 
 // ---- C: "Delete videos" main-menu entry -> dedicated checkbox list ----

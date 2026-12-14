@@ -173,7 +173,7 @@ static void workerTask(void *arg) {
       paused = false;
       continue;
     }
-    if (isTransferring()) {   // SD bus belongs to uploads while transferring
+    if (isTransferring() || videos.empty()) {   // SD busy, or nothing left to play
       vTaskDelay(20);
       continue;
     }
@@ -260,25 +260,29 @@ void videoRemoved(const String &path) {
 
 // Delete videos[index] from the SD card and catalog. The worker is paused so
 // the SD bus is free; the catalog entry only drops if the unlink succeeded.
+// Works on the playing file too: its handle is closed first, then playback
+// moves to a neighbor once the worker resumes.
 bool videoDelete(int index) {
   if (index < 0 || index >= (int)videos.size()) return false;
-  if (playbackReady && !videoPause()) {
-    Serial.println("Could not pause worker for delete");
+  bool pausedWorker = !playbackReady || videoPause();
+  if (!pausedWorker) Serial.println("Worker would not pause; deleting anyway");
+  String path = videos[index].path;
+  if (index == playingVideo) video.close();   // releases the open handle on it
+  bool ok = SD_MMC.remove(path);
+  if (!ok) {
+    Serial.println("Delete failed: " + path);
+    if (index == playingVideo) video = SD_MMC.open(path);  // restore playback
+    if (pausedWorker && playbackReady) videoResume();
     return false;
   }
-  bool ok = SD_MMC.remove(videos[index].path);
-  if (!ok) Serial.println("Delete failed: " + videos[index].path);
-  else {
-    if (videos[index].preview) heap_caps_free(videos[index].preview);
-    videos.erase(videos.begin() + index);
-    if (index < playingVideo) playingVideo--;
-    else if (index == playingVideo && !videos.empty()) {
-      playingVideo = min(playingVideo, (int)videos.size() - 1);
-      videoSelect(playingVideo);
-    }
+  if (videos[index].preview) heap_caps_free(videos[index].preview);
+  videos.erase(videos.begin() + index);
+  if (index < playingVideo) playingVideo--;
+  else if (index == playingVideo && !videos.empty()) {
+    videoSelect(min(index, (int)videos.size() - 1));   // picked up on resume
   }
-  if (playbackReady) videoResume();
-  return ok;
+  if (pausedWorker && playbackReady) videoResume();
+  return true;
 }
 
 void videoSetup(Arduino_GFX &display, void (*pollStartup)(), bool (*transferActive)()) {

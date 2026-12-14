@@ -12,7 +12,7 @@ Bug Fixes
 - [ ] Diagnose fail to fetch errors in upload tool
 
 Done
-- [x] Video deletion — hold a video card for Play / Delete, then confirm
+- [x] Video deletion — hold a video card, pick Delete
 - [x] Slideshow option - plays all videos in the /video folder in random order
 - [x] Shake detection 
 - [x] Shake to play 
