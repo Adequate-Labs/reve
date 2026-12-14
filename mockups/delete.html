@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Memory Ornament — Video deletion studies</title>
+<style>
+  :root{
+    --ivory:#eef0e9; --card:#fbfbf8; --sage:#aac9a6; --sage-dim:#d5e4d2;
+    --ink:#31402f; --muted:#8b9a88; --bezel:#2e3830; --line:#dfe5da;
+    --danger:#b2543f;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ivory);color:var(--ink);
+    font-family:system-ui,"Segoe UI",sans-serif;max-width:1100px;padding:2.5rem 1.5rem 4rem}
+  .eyebrow{font-size:.72rem;letter-spacing:.28em;color:var(--muted);font-weight:600}
+  h1{font-size:2.4rem;margin:.4rem 0 .8rem;font-weight:650}
+  .lede{max-width:60ch;color:#5c6b5a;font-size:.95rem;line-height:1.55}
+  .hint{font-size:.85rem;color:var(--muted);margin:1.2rem 0 .4rem}
+  section{margin-top:2.5rem}
+  h2{font-size:1.15rem;display:flex;align-items:center;gap:.6rem;margin:0 0 1.2rem}
+  .badge{font-size:.68rem;background:var(--sage-dim);color:#4c6a48;border-radius:999px;
+    padding:.15rem .7rem;font-weight:600;letter-spacing:.04em}
+  .stage{display:flex;gap:2.5rem;align-items:center;flex-wrap:wrap}
+  /* --- the watch --- */
+  .watch{position:relative;width:340px;height:340px;flex:0 0 auto}
+  .bezel{position:absolute;inset:0;border-radius:50%;background:var(--bezel);
+    box-shadow:0 12px 30px rgba(50,70,50,.25)}
+  .nub{position:absolute;width:10px;height:26px;background:var(--bezel);border-radius:4px;right:-4px}
+  .nub.top{top:72px}.nub.bot{top:240px}
+  .scr{position:absolute;inset:11px;border-radius:50%;background:var(--ivory);overflow:hidden}
+  .scr *{user-select:none}
+  .title{position:absolute;left:0;right:0;text-align:center;color:var(--muted);
+    font-weight:600;letter-spacing:.02em}
+  /* carousel cards (firmware: 310x92 @ x=78, 100px pitch -> scaled ~0.68) */
+  .vcard{position:absolute;left:53px;width:212px;height:63px;border-radius:14px;
+    background:var(--card);display:flex;align-items:center;padding:0 10px 0 6px;gap:8px}
+  .vcard.sel{background:var(--sage)}
+  .vcard .prev{width:52px;height:52px;border-radius:9px;flex:0 0 auto}
+  .vcard .name{font-size:11px;font-weight:600;overflow:hidden;text-overflow:ellipsis;
+    white-space:nowrap;flex:1}
+  .vcard.action{justify-content:center;font-size:12px;font-weight:600;color:#40563c}
+  .vcard.action.danger{color:var(--danger)}
+  /* checkbox */
+  .cbox{width:16px;height:16px;border-radius:50%;border:2px solid var(--muted);flex:0 0 auto;
+    display:flex;align-items:center;justify-content:center;background:var(--card)}
+  .cbox.on{background:var(--sage);border-color:#5d8a75}
+  .cbox svg{display:none}
+  .cbox.on svg{display:block}
+  /* pills (menu / submenu / confirm) */
+  .pill{position:absolute;left:50%;transform:translateX(-50%);width:164px;height:33px;
+    border-radius:17px;background:var(--card);display:flex;align-items:center;
+    justify-content:center;font-size:12px;font-weight:600}
+  .pill.sel{background:var(--sage)}
+  .pill.danger{color:var(--danger)}
+  .msg{position:absolute;left:40px;right:40px;text-align:center;font-size:13px;font-weight:600}
+  .sub{position:absolute;left:40px;right:40px;text-align:center;font-size:10px;color:var(--muted)}
+  /* hold indicator: curved bar hugging the bezel + thin line glyph (matches firmware) */
+  .holdbar{position:absolute;inset:0;pointer-events:none}
+  .holdbar path{fill:none;stroke-width:5;stroke-linecap:round}
+  .holdbar .bg{stroke:#d1d7cc}
+  .holdbar .fg{stroke:#4f9170}
+  .glyph{position:absolute;width:16px;height:16px;pointer-events:none}
+  .glyph polyline,.glyph line{fill:none;stroke:#37574a;stroke-width:1.5;
+    stroke-linecap:round;stroke-linejoin:round}
+  /* test buttons */
+  .tests{display:flex;flex-direction:column;gap:.8rem}
+  .tbtn{width:150px;padding:.7rem 0;border-radius:999px;border:1px solid var(--line);
+    background:#fff;font:inherit;font-size:.85rem;font-weight:600;color:var(--ink);
+    cursor:pointer;position:relative;overflow:hidden}
+  .tbtn small{display:block;font-weight:400;color:var(--muted);font-size:.68rem;margin-top:2px}
+  .tbtn .prog{position:absolute;left:0;top:0;bottom:0;width:0%;background:var(--sage-dim)}
+  .tbtn span{position:relative}
+  .note{font-size:.8rem;color:var(--muted);max-width:52ch;margin-top:1rem;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="eyebrow">MEMORY ORNAMENT / INTERACTION STUDIES</div>
+<h1>Deleting videos, three ways.</h1>
+<p class="lede">No touchscreen: PWR tap cycles down, a 0.7&nbsp;s PWR hold acts, BOOT tap
+goes back. All three stay inside the existing Videos/menu screens — nothing new to learn.
+The confirm step always shows <i>what</i> will be deleted before it happens.</p>
+<p class="hint">Tap = move · hold top = act · tap bottom = back</p>
+
+<section id="cA"><h2>A · Select mode <span class="badge">checkboxes</span></h2>
+  <div class="stage"><div class="watch" id="wA"></div>
+    <div class="tests">
+      <button class="tbtn" data-k="0"><span>Top · PWR</span><small>tap next / hold act</small><i class="prog"></i></button>
+      <button class="tbtn" data-k="1"><span>Bottom · BOOT</span><small>tap back</small><i class="prog"></i></button>
+    </div></div>
+  <p class="note">The carousel gains a trailing <b>Select…</b> row. Holding it switches to
+  select mode: cards grow a round checkbox, hold marks/unmarks, and a <b>Delete (n)</b>
+  row at the end leads to a confirm screen. BOOT exits select mode. Most flexible —
+  batch deletes — but adds a mode and the play-vs-mark hold stays contextual.</p>
+</section>
+
+<section id="cB"><h2>B · Item actions <span class="badge">hold = menu</span></h2>
+  <div class="stage"><div class="watch" id="wB"></div>
+    <div class="tests">
+      <button class="tbtn" data-k="0"><span>Top · PWR</span><small>tap next / hold act</small><i class="prog"></i></button>
+      <button class="tbtn" data-k="1"><span>Bottom · BOOT</span><small>tap back</small><i class="prog"></i></button>
+    </div></div>
+  <p class="note">Holding a card no longer plays immediately — it opens a small
+  <b>Play / Delete</b> submenu (the same pattern Settings uses for enum rows).
+  One extra hold before playback, but zero new screens or modes; delete is
+  one-at-a-time with a confirm.</p>
+</section>
+
+<section id="cC"><h2>C · Delete screen <span class="badge">menu entry</span></h2>
+  <div class="stage"><div class="watch" id="wC"></div>
+    <div class="tests">
+      <button class="tbtn" data-k="0"><span>Top · PWR</span><small>tap next / hold act</small><i class="prog"></i></button>
+      <button class="tbtn" data-k="1"><span>Bottom · BOOT</span><small>tap back</small><i class="prog"></i></button>
+    </div></div>
+  <p class="note">A fourth main-menu item, <b>Delete videos</b>, opens a dedicated
+  checkbox list — same carousel look, but holding only ever toggles a mark; there is
+  no play action to overload. <b>Delete (n)</b> sits at the end of the list.
+  The Videos screen stays exactly as it is today.</p>
+</section>
+
+<script>
+const HOLD = 700;
+const VIDEOS = [
+  {name:'first-day.avi',   c:['#c8a6b8','#8b6f9e']},
+  {name:'beach-trip.avi',  c:['#a6c8c0','#5f8a9e']},
+  {name:'birthday.avi',    c:['#d5b98a','#9e7f5f']},
+  {name:'snow-walk.avi',   c:['#aeb8c8','#6f7f9e']},
+  {name:'garden.avi',      c:['#a6c8a6','#5f8a6f']},
+];
+
+// Curved hold bars + line glyphs, mirroring drawMenuControls() (see settings.html).
+const R=147, C=159, ARCLEN=R*25*Math.PI/180;
+const arc=(a0,a1)=>{const pt=a=>`${(C+R*Math.cos(a*Math.PI/180)).toFixed(1)},${(C+R*Math.sin(a*Math.PI/180)).toFixed(1)}`;
+  return `M${pt(a0)} A${R} ${R} 0 0 1 ${pt(a1)}`;};
+function controls(p,topGlyph){
+  const check=`<polyline points="1,9 6,14 14,3"/>`;
+  const box=`<rect x="4" y="4" width="8" height="8" fill="none" rx="1"/>`;
+  return `<svg class="holdbar" viewBox="0 0 318 318">
+    <path class="bg" d="${arc(-41,-16)}"/><path class="bg" d="${arc(16,41)}"/>
+    <path class="fg" d="${arc(-41,-16)}" stroke-dasharray="${(p[0]*ARCLEN).toFixed(1)} ${ARCLEN}"/>
+    <path class="fg" d="${arc(16,41)}" stroke-dasharray="${(p[1]*ARCLEN).toFixed(1)} ${ARCLEN}"/>
+  </svg>
+  <svg class="glyph" style="left:268px;top:84px" viewBox="0 0 16 16">${topGlyph==='box'?box:check}</svg>
+  <svg class="glyph" style="left:268px;top:218px" viewBox="0 0 16 16"><polyline points="10,2 3,8 10,14"/><line x1="3" y1="8" x2="14" y2="8"/></svg>`;
+}
+
+const CHECK=`<svg width="10" height="10" viewBox="0 0 10 10"><polyline points="1,5.5 4,8.5 9,2"
+  fill="none" stroke="#37574a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const prev=v=>`background:linear-gradient(135deg,${v.c[0]},${v.c[1]})`;
+const card=(v,y,sel,extra='',inner='')=>
+  `<div class="vcard${sel?' sel':''} ${extra}" style="top:${y}px">
+     <div class="prev" style="${v?prev(v):''}"></div>
+     <div class="name">${v?v.name:''}</div>${inner}</div>`;
+const actionRow=(label,y,sel,danger)=>
+  `<div class="vcard action${danger?' danger':''}${sel?' sel':''}" style="top:${y}px">${label}</div>`;
+const cbox=on=>`<div class="cbox${on?' on':''}">${CHECK}</div>`;
+
+// Confirm screen shared by A and C.
+function renderConfirm(s,p){
+  const n=s.marks.size;
+  let h=`<div class="title" style="top:70px;font-size:13px">Delete videos</div>
+    <div class="msg" style="top:110px">Delete ${n} video${n===1?'':'s'}?</div>
+    <div class="sub" style="top:134px">${[...s.marks].map(i=>s.videos[i].name).join(', ')}</div>`;
+  h+=`<div class="pill${s.sel===0?' sel':''}" style="top:190px">Cancel</div>`;
+  h+=`<div class="pill danger${s.sel===1?' sel':''}" style="top:233px">Delete</div>`;
+  return h+controls(p);
+}
+function confirmAct(s,k,held,done){
+  if(held&&k===1){s.scr='list';return;}
+  if(held){ if(s.sel===1) done(); s.scr='list'; s.sel=0; }
+  else s.sel=(s.sel+1)%2;
+}
+
+// ---- A: select mode inside the Videos carousel ----
+// items: videos + trailing Select row (browse) / Delete row (select mode)
+function renderA(s,p){
+  if(s.scr==='confirm') return renderConfirm(s,p);
+  const list=s.mode==='select';
+  const rows=s.videos.length+1;            // last row = Delete(n) or Select…
+  const off=Math.max(0,Math.min(s.sel-1,rows-3));
+  let h=`<div class="title" style="top:38px;font-size:13px">${list?'Select videos':'Videos'}</div>`;
+  for(let i=off;i<Math.min(off+3,rows);i++){
+    const y=58+(i-off)*68, sel=i===s.sel;
+    if(i<s.videos.length)
+      h+=card(s.videos[i],y,sel,'',list?cbox(s.marks.has(i)):'');
+    else if(list)
+      h+=actionRow(`Delete (${s.marks.size})`,y,sel,true);
+    else
+      h+=actionRow('Select…',y,sel);
+  }
+  return h+controls(p,list?'box':'check');
+}
+function actA(s,k,held){
+  if(s.scr==='confirm'){confirmAct(s,k,held,()=>{
+    s.videos=s.videos.filter((_,i)=>!s.marks.has(i)); s.marks.clear(); s.mode='browse';});return;}
+  const list=s.mode==='select';
+  const rows=s.videos.length+1;
+  if(k===1){ // BOOT tap = back
+    if(list){s.mode='browse';s.marks.clear();}
+    else s.scr='menu';
+    s.sel=Math.min(s.sel,s.videos.length-1); return;
+  }
+  if(!held){ s.sel=(s.sel+1)%rows; return; }
+  if(list){
+    if(s.sel<s.videos.length){
+      s.marks.has(s.sel)?s.marks.delete(s.sel):s.marks.add(s.sel);
+    } else if(s.marks.size) s.scr='confirm';
+  } else {
+    if(s.sel<s.videos.length) flash(s);          // would play the video
+    else { s.mode='select'; s.sel=0; }
+  }
+}
+function flash(s){ s.flash=s.videos[s.sel].name; }
+
+// ---- B: hold a card -> Play/Delete submenu ----
+function renderB(s,p){
+  if(s.scr==='confirm') return renderConfirm(s,p);
+  if(s.scr==='actions'){
+    let h=`<div class="title" style="top:55px;font-size:13px">${s.videos[s.victim].name}</div>`;
+    ['Play','Delete'].forEach((o,i)=>{
+      h+=`<div class="pill${o==='Delete'?' danger':''}${i===s.opt?' sel':''}" style="top:${137+i*44}px">${o}</div>`;
+    });
+    return h+controls(p);
+  }
+  const off=Math.max(0,Math.min(s.sel-1,s.videos.length-3));
+  let h=`<div class="title" style="top:38px;font-size:13px">Videos</div>`;
+  for(let i=off;i<Math.min(off+3,s.videos.length);i++)
+    h+=card(s.videos[i],58+(i-off)*68,i===s.sel);
+  return h+controls(p);
+}
+function actB(s,k,held){
+  if(s.scr==='confirm'){confirmAct(s,k,held,()=>{s.videos.splice(s.victim,1);s.marks.clear();
+    s.sel=Math.min(s.sel,s.videos.length-1);});return;}
+  if(s.scr==='actions'){
+    if(k===1){s.scr='list';return;}
+    if(held){
+      if(s.opt===0){s.sel=s.victim;flash(s);s.scr='list';}
+      else {s.marks=new Set([s.victim]);s.scr='confirm';}
+    } else s.opt=(s.opt+1)%2;
+    return;
+  }
+  if(k===1){s.scr='menu';return;}
+  if(held){s.victim=s.sel;s.opt=0;s.scr='actions';}
+  else s.sel=(s.sel+1)%s.videos.length;
+}
+
+// ---- C: "Delete videos" main-menu entry -> dedicated checkbox list ----
+const MENU=['Videos','Settings','Wi-Fi Upload','Delete videos'];
+function renderC(s,p){
+  if(s.scr==='confirm') return renderConfirm(s,p);
+  if(s.scr==='menu'){
+    let h=`<div class="title" style="top:76px;font-size:13px">Menu</div>`;
+    MENU.forEach((m,i)=>{
+      h+=`<div class="pill${m.startsWith('Delete')?' danger':''}${i===s.sel?' sel':''}" style="top:${100+i*42}px">${m}</div>`;
+    });
+    return h+controls(p);
+  }
+  const rows=s.videos.length+1;                  // last row = Delete (n)
+  const off=Math.max(0,Math.min(s.sel-1,rows-3));
+  let h=`<div class="title" style="top:38px;font-size:13px">Delete videos</div>`;
+  for(let i=off;i<Math.min(off+3,rows);i++){
+    const y=58+(i-off)*68, sel=i===s.sel;
+    h+=i<s.videos.length ? card(s.videos[i],y,sel,'',cbox(s.marks.has(i)))
+                       : actionRow(`Delete (${s.marks.size})`,y,sel,true);
+  }
+  return h+controls(p,'box');
+}
+function actC(s,k,held){
+  if(s.scr==='confirm'){confirmAct(s,k,held,()=>{
+    s.videos=s.videos.filter((_,i)=>!s.marks.has(i)); s.marks.clear();});return;}
+  if(s.scr==='menu'){
+    if(k===1){s.scr='list';return;}            // back -> playback (skipped in study)
+    if(held){ if(s.sel===3){s.scr='del';s.sel=0;} }
+    else s.sel=(s.sel+1)%MENU.length;
+    return;
+  }
+  const rows=s.videos.length+1;
+  if(k===1){s.scr='menu';s.marks.clear();s.sel=3;return;}
+  if(!held){s.sel=(s.sel+1)%rows;return;}
+  if(s.sel<s.videos.length) s.marks.has(s.sel)?s.marks.delete(s.sel):s.marks.add(s.sel);
+  else if(s.marks.size) s.scr='confirm';
+}
+
+function mount(watchId,renderer,act,startScr){
+  const el=document.getElementById(watchId);
+  const s={scr:startScr,sel:0,opt:0,mode:'browse',marks:new Set(),videos:VIDEOS.slice(),victim:0,flash:null};
+  const p=[0,0];
+  const draw=()=>{
+    let h=renderer(s,p);
+    if(s.flash) h+=`<div class="msg" style="top:270px;color:var(--muted)">▶ playing ${s.flash}</div>`;
+    el.innerHTML=`<div class="bezel"></div><div class="nub top"></div>
+      <div class="nub bot"></div><div class="scr">${h}</div>`;
+    if(s.flash) setTimeout(()=>{s.flash=null;draw();},900);
+  };
+  draw();
+  const sect=el.closest('section');
+  sect.querySelectorAll('.tbtn').forEach(btn=>{
+    const k=+btn.dataset.k, prog=btn.querySelector('.prog');
+    let t0,raf;
+    const tick=()=>{const e=performance.now()-t0;
+      prog.style.width=Math.min(100,e/HOLD*100)+'%';
+      p[k]=Math.min(1,e/HOLD); draw();
+      if(e<HOLD) raf=requestAnimationFrame(tick);};
+    btn.addEventListener('pointerdown',e=>{e.preventDefault();t0=performance.now();tick();});
+    const up=()=>{cancelAnimationFrame(raf);prog.style.width='0%';
+      const held=performance.now()-t0>=HOLD; p[k]=0; act(s,k,held); draw();};
+    btn.addEventListener('pointerup',up); btn.addEventListener('pointerleave',up);
+  });
+  return {s,draw};
+}
+mount('wA',renderA,actA,'list');
+mount('wB',renderB,actB,'list');
+mount('wC',renderC,actC,'menu');
+</script>
+</body>
+</html>

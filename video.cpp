@@ -251,7 +251,34 @@ void videoUploaded(const String &path) {
 
 void videoRemoved(const String &path) {
   for (auto it = videos.begin(); it != videos.end(); ++it)
-    if (it->path == path) { videos.erase(it); break; }
+    if (it->path == path) {
+      if (it->preview) heap_caps_free(it->preview);
+      videos.erase(it);
+      break;
+    }
+}
+
+// Delete videos[index] from the SD card and catalog. The worker is paused so
+// the SD bus is free; the catalog entry only drops if the unlink succeeded.
+bool videoDelete(int index) {
+  if (index < 0 || index >= (int)videos.size()) return false;
+  if (playbackReady && !videoPause()) {
+    Serial.println("Could not pause worker for delete");
+    return false;
+  }
+  bool ok = SD_MMC.remove(videos[index].path);
+  if (!ok) Serial.println("Delete failed: " + videos[index].path);
+  else {
+    if (videos[index].preview) heap_caps_free(videos[index].preview);
+    videos.erase(videos.begin() + index);
+    if (index < playingVideo) playingVideo--;
+    else if (index == playingVideo && !videos.empty()) {
+      playingVideo = min(playingVideo, (int)videos.size() - 1);
+      videoSelect(playingVideo);
+    }
+  }
+  if (playbackReady) videoResume();
+  return ok;
 }
 
 void videoSetup(Arduino_GFX &display, void (*pollStartup)(), bool (*transferActive)()) {

@@ -16,6 +16,7 @@ const std::vector<VideoEntry> &videoEntries();
 int videoCurrent();
 bool videoCanSelect();
 bool videoSelect(int index);
+bool videoDelete(int index);
 void videoSlideshow(bool on);   // true: cycle videos at EOF; false: loop one
 bool videoPause();
 void videoResume();

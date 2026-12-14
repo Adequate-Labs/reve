@@ -2,7 +2,6 @@
 
 Feature ideas for the memory ornament, in no set order.
 - [x] Add cooldown between cycling videos with Shake To Play
-- [ ] Video Deletion option
 - [ ] Photo support
 - [ ] Video cropping and clipping
 - [ ] Fade transition Enable/Disable (Default: Disabled)
@@ -13,6 +12,7 @@ Bug Fixes
 - [ ] Diagnose fail to fetch errors in upload tool
 
 Done
+- [x] Video deletion — hold a video card for Play / Delete, then confirm
 - [x] Slideshow option - plays all videos in the /video folder in random order
 - [x] Shake detection 
 - [x] Shake to play 

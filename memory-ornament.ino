@@ -32,6 +32,9 @@ static bool editingSens = false;
 static bool editingOpt = false;   // enum submenu open
 static int optSel = 0;            // cursor inside enum submenu
 static int selectedVideo = 0;
+static bool videoMenu = false;    // Play/Delete submenu open on the Videos screen
+static bool videoConfirm = false; // delete confirm open
+static int videoActSel = 0;       // cursor inside either submenu
 static bool buttonsReady = false;
 static const uint8_t PWR_ADDRESS = 0x20;
 static const uint8_t PWR_MASK = 1 << 4;
@@ -220,8 +223,25 @@ void drawMenuControls() {
   }
 }
 
+void drawOptionMenu(const char *label, const char *opts[], int n, int sel);
+
+const char *VIDEO_ACTS[] = {"Play", "Delete"};
+const char *DELETE_OPTS[] = {"Keep", "Delete"};
+
 void drawVideos() {
   const auto &videos = videoEntries();
+  if (videoConfirm) {
+    drawOptionMenu("Delete video?", DELETE_OPTS, 2, videoActSel);
+    return;
+  }
+  if (videoMenu && !videos.empty()) {
+    String name = videos[selectedVideo].path;
+    name = name.substring(name.lastIndexOf('/') + 1);
+    name = name.substring(0, name.length() - 4);
+    if (name.length() > 16) name = name.substring(0, 15) + "...";
+    drawOptionMenu(name.c_str(), VIDEO_ACTS, 2, videoActSel);
+    return;
+  }
   ui->fillScreen(COL_BG);
   menuText("Videos", 55, 2, COL_MUTED);
   if (videos.empty()) menuText("No videos found", 233, 1, COL_MUTED);
@@ -414,6 +434,8 @@ void buttonAction(int i, bool held) {
       if (selectedSetting == 0) applyBrightness(setBright);
       editingSens = false;
     } else if (editingOpt) editingOpt = false;
+    else if (videoConfirm) videoConfirm = false;
+    else if (videoMenu) videoMenu = false;
     else if (screen == MENU) { screen = PLAYBACK; gfx->fillScreen(RGB565_BLACK); return; }
     else if (screen == TRANSFER) { transferShutdown(); screen = MENU; }
     else screen = MENU;
@@ -428,7 +450,7 @@ void buttonAction(int i, bool held) {
         screen = selected == 0 ? VIDEOS : SETTINGS;
         selectedVideo = videoCurrent();
         selectedSetting = 0;
-        editingSens = editingOpt = false;
+        editingSens = editingOpt = videoMenu = videoConfirm = false;
       }
     } else selected = (selected + 1) % 3;
   } else if (screen == SETTINGS) {
@@ -457,10 +479,27 @@ void buttonAction(int i, bool held) {
       } else { editingOpt = true; optSel = settingValue(selectedSetting); }
     } else selectedSetting = (selectedSetting + 1) % NUM_SETTINGS;
   } else if (screen == VIDEOS && !videos.empty()) {
-    if (held) {
-      if (!videoSelect(selectedVideo)) return;
-      screen = PLAYBACK;
-      gfx->fillScreen(RGB565_BLACK);
+    if (videoConfirm) {
+      if (held) {
+        if (videoActSel == 1 && videoDelete(selectedVideo))
+          selectedVideo = max(0, min(selectedVideo, (int)videos.size() - 1));
+        videoConfirm = false;
+      } else videoActSel = (videoActSel + 1) % 2;
+    } else if (videoMenu) {
+      if (held) {
+        videoMenu = false;
+        if (videoActSel == 0) {
+          if (!videoSelect(selectedVideo)) return;
+          screen = PLAYBACK;
+          gfx->fillScreen(RGB565_BLACK);
+        } else {
+          videoConfirm = true;
+          videoActSel = 0;
+        }
+      } else videoActSel = (videoActSel + 1) % 2;
+    } else if (held) {
+      videoMenu = true;
+      videoActSel = 0;
     } else selectedVideo = (selectedVideo + 1) % videos.size();
   } else return;
   if (screen != PLAYBACK) drawMenu();
