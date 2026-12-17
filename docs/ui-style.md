@@ -8,7 +8,7 @@ firmware drawing code changes; HTML mockups in `mockups/` should follow it.
 
 In the intended orientation, top is **PWR** and bottom is **BOOT**.
 Top press opens the menu; taps navigate up (top) and down (bottom,
-both wrapping). Hold top for 550 ms to select/enter; hold bottom to go
+both wrapping). Hold top for 300 ms to select/enter; hold bottom to go
 back or cancel an open editor. Release PWR after the action: its
 hardware long-hold power-off behavior still applies.
 
