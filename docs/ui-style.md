@@ -17,7 +17,7 @@ Configure bit 4 as input in register 3 and non-inverted in register 2.
 BOOT reads low on GPIO0. I2C uses `IIC_SDA` / `IIC_SCL` from `pin_config.h`.
 Keep button polling active while waiting for frames and after SD/video setup failure.
 
-Videos uses a vertical carousel with first-frame previews and filenames.
+The Memories screen (formerly Videos) uses a vertical carousel with photo/video previews and filenames without extensions. Photos and videos use the same Play/Delete actions.
 See [Settings](settings-plan.md) for dial behavior and [Transfer](transfer.md)
 for the upload screen. Serve HTML interaction studies in `mockups/` over localhost;
 follow this spec rather than screenshots of other mockups.
@@ -56,7 +56,7 @@ Font: FreeSansBold 10pt bitmap font. Text sizes 1-2. Titles centered, muted.
 
 - Menu screen: title "Menu" at y=112 (size 1); 3 pills, 268x59 r=29, x=99,
   y = 151 + i*73.
-- Videos screen: title y=55 (size 2); carousel cards 310x92 r=20, x=78,
+- Memories screen: title "Memories" y=55 (size 2); carousel cards 310x92 r=20, x=78,
   y = 85 + (offset+1)*100; 80x80 rounded preview left, filename text at x=180.
 - Settings screen: title y=45 (size 2); up to 4 rows 300x56 r=20, x=83
   (centered: 83 px padding each side, clears the icon strip), y = 90 + i*62;

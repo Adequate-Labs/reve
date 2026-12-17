@@ -92,17 +92,21 @@ flowchart TD
     W -.-> L["GET /list"] & X["GET /delete?name=..."]
 ```
 
-While the Transfer screen is open, the video worker stops reading the SD card.
+Entering the Transfer screen waits for the playback worker to pause before starting uploads. Leaving resumes the worker.
 Uploads and playback share the same SD bus, so only one runs at a time.
 Leaving the screen pauses the server but does not disconnect Wi-Fi.
 
 ## What the upload page does
 
 The heavy work happens in the browser, not on the device.
-The page is plain HTML and JavaScript served from flash (`TRANSFER_PAGE` in `transfer_page.h`, included only by `transfer.cpp`).
+The page is plain HTML and JavaScript. Its readable source is `TRANSFER_PAGE` in `transfer_page.h`; `tools/page_gz.py` generates `transfer_page_gz.h`, which `transfer.cpp` serves from flash with gzip compression. The build script regenerates the compressed page when its source changes.
 
 Selected files collect in a list first; nothing converts until the Upload button is pressed.
-Each file has an Edit button that opens a small editor: two sliders pick the start and end of the clip (trim), and a draggable square picks which part of the frame becomes the 466×466 crop. The square is fixed size — only its position moves. Files never opened in the editor keep the defaults: the whole clip and a center crop.
+The picker accepts photos and videos in the same queue. Each file has an Edit button with a draggable square choosing the 466×466 crop. Videos also have trim controls; photos do not. Files never opened in the editor use a center crop (and the whole clip for videos).
+
+Photos are decoded by the browser, cropped and resized on a canvas, and encoded as a single baseline JPEG at quality 0.6 with a `.jpg` filename. Transparent areas become black. JPEG, PNG, WebP, and other image formats work when the browser can decode them; HEIC/HEIF support depends on the browser. Unsupported photos report an error rather than being sent as videos. Animated image inputs become one still photo.
+
+Photos appear alongside videos in Memories and work with Play, Delete, and Shake to play. Slideshow holds each photo for 15 seconds of visible playback; Manual holds it until selection or shake.
 
 ```mermaid
 flowchart LR
@@ -136,14 +140,15 @@ A hotspot mode is planned ([ADR 0011](adr/0011-softap-transport-for-transfer.md)
 | Route | Method | Description |
 | --- | --- | --- |
 | `/` | GET | The browser upload page (`text/html`). Apps can ignore it. |
-| `/list` | GET | JSON array of video filenames, e.g. `["lady.avi","clip.avi"]` |
-| `/upload` | POST | Multipart file upload. Writes bytes to `/name.avi` on the SD card as they arrive. Returns `200 "ok"`. |
+| `/list` | GET | JSON array of photo/video filenames, e.g. `["lady.avi","photo.jpg"]` |
+| `/upload` | POST | Multipart file upload. Streams bytes to the sanitized filename on SD. Returns `200 "ok"` on successful writes, `500` on open/write failure. |
 | `/delete?name=<file>` | GET | Deletes `/name` from the SD card. `400` if `name` is missing. |
 
 Rules a client must follow:
 
-- Filenames are sanitized on the device: only letters, digits, `.`, `-`, `_` survive; anything else is dropped. `.avi` is appended if missing. Send clean names and expect the sanitized result back in `/list`.
-- The payload must be the marker-scannable MJPEG AVI the player expects (see `video-player.md`). The server does not validate the format — a bad file stores fine and fails at playback.
+- Filenames are sanitized on the device: only letters, digits, `.`, `-`, `_` survive; anything else is dropped. `.avi`, `.jpg`, and `.jpeg` extensions are preserved (case-insensitive); otherwise `.avi` is appended for compatibility. Send clean names and expect the sanitized result in `/list`.
+- Payloads must be marker-scannable MJPEG AVI or baseline JPEG photos at most 466×466 pixels and under 512 KB per JPEG (see `video-player.md`). The server does not validate image contents — an invalid file may store successfully but fail to display.
+- This is an additive extension to v1: the route shapes and AVI behavior are unchanged, but `/list` may now include JPEG filenames. Clients should filter supported extensions.
 - One client at a time; writes are not queued. Uploads only proceed while the Transfer screen is open.
 - No authentication. Anyone who can reach the server can list, upload, and delete.
 

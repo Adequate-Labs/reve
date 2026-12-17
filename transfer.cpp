@@ -5,7 +5,7 @@
 #include <Preferences.h>
 #include <SD_MMC.h>
 #include <vector>
-#include "transfer_page.h"
+#include "transfer_page_gz.h"
 
 // ---------- Wi-Fi transfer mode ----------
 
@@ -14,6 +14,15 @@ static Preferences prefs;
 static String wifiSSID, wifiPass, statusText;
 static bool wifiStarted = false, serverRunning = false, mdnsUp = false;
 static File uploadFile;
+static String uploadPath;
+static bool uploadOk = false;
+
+static String mediaName(String name) {
+  String lower = name;
+  lower.toLowerCase();
+  if (!lower.endsWith(".avi") && !lower.endsWith(".jpg") && !lower.endsWith(".jpeg")) name += ".avi";
+  return name;
+}
 static TransferCatalog catalog;
 
 // --- Improv Wi-Fi over Serial (provisioning from the flasher page) ---
@@ -127,22 +136,24 @@ static String safeName(String n) {
 static void handleUpload() {
   HTTPUpload &u = server.upload();
   if (u.status == UPLOAD_FILE_START) {
-    String name = safeName(u.filename);
-    if (!name.endsWith(".avi")) name += ".avi";
-    uploadFile = SD_MMC.open("/" + name, FILE_WRITE);
+    uploadPath = "/" + mediaName(safeName(u.filename));
+    uploadFile = SD_MMC.open(uploadPath, FILE_WRITE);
+    uploadOk = (bool)uploadFile;
   } else if (u.status == UPLOAD_FILE_WRITE) {
-    if (uploadFile) uploadFile.write(u.buf, u.currentSize);
+    if (uploadFile && uploadFile.write(u.buf, u.currentSize) != u.currentSize) uploadOk = false;
   } else if (u.status == UPLOAD_FILE_END) {
     if (uploadFile) uploadFile.close();
-    String path = "/" + safeName(u.filename);
-    if (!path.endsWith(".avi")) path += ".avi";
-    catalog.uploaded(path);
+    if (uploadOk) catalog.uploaded(uploadPath);
+  } else if (u.status == UPLOAD_FILE_ABORTED) {
+    if (uploadFile) uploadFile.close();
+    uploadOk = false;
   }
 }
 
 static void startServer() {
   server.on("/", HTTP_GET, [] {
-    server.send_P(200, "text/html", TRANSFER_PAGE);
+    server.sendHeader("Content-Encoding", "gzip");
+    server.send_P(200, "text/html", (const char*)TRANSFER_PAGE_GZ, sizeof(TRANSFER_PAGE_GZ));
   });
   server.on("/list", HTTP_GET, [] {
     server.send(200, "application/json", catalog.listJson());
@@ -150,12 +161,12 @@ static void startServer() {
   server.on("/delete", HTTP_GET, [] {
     if (!server.hasArg("name")) { server.send(400, "text/plain", "name required"); return; }
     String path = "/" + safeName(server.arg("name"));
-    SD_MMC.remove(path);
+    if (!SD_MMC.remove(path)) { server.send(500, "text/plain", "delete failed"); return; }
     catalog.removed(path);
     server.send(200, "text/plain", "deleted");
   });
   server.on("/upload", HTTP_POST, [] {
-    server.send(200, "text/plain", "ok");
+    server.send(uploadOk ? 200 : 500, "text/plain", uploadOk ? "ok" : "upload failed");
   }, handleUpload);
   server.begin();
   serverRunning = true;

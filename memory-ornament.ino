@@ -227,14 +227,14 @@ void drawVideos() {
   if (videoMenu && !videos.empty()) {
     String name = videos[selectedVideo].path;
     name = name.substring(name.lastIndexOf('/') + 1);
-    name = name.substring(0, name.length() - 4);
+    name = name.substring(0, name.lastIndexOf('.'));
     if (name.length() > 16) name = name.substring(0, 15) + "...";
     drawOptionMenu(name.c_str(), VIDEO_ACTS, 2, videoActSel);
     return;
   }
   ui->fillScreen(COL_BG);
-  menuText("Videos", 55, 2, COL_MUTED);
-  if (videos.empty()) menuText("No videos found", 233, 1, COL_MUTED);
+  menuText("Memories", 55, 2, COL_MUTED);
+  if (videos.empty()) menuText("No memories found", 233, 1, COL_MUTED);
   for (int offset = -1; offset <= 1; offset++) {
     int index = selectedVideo + offset;
     if (index < 0 || index >= (int)videos.size()) continue;
@@ -254,7 +254,7 @@ void drawVideos() {
     }
     String name = videos[index].path;
     name = name.substring(name.lastIndexOf('/') + 1);
-    name = name.substring(0, name.length() - 4);
+    name = name.substring(0, name.lastIndexOf('.'));
     int16_t x1, y1;
     uint16_t w, h;
     ui->setFont(&FreeSansBold10pt7b);
@@ -265,7 +265,7 @@ void drawVideos() {
       ui->getTextBounds(name + "...", 0, 0, &x1, &y1, &w, &h);
     }
     String fullName = videos[index].path.substring(videos[index].path.lastIndexOf('/') + 1);
-    if (name.length() < fullName.length() - 4) name += "...";
+    if (name.length() < fullName.lastIndexOf('.')) name += "...";
     ui->setTextColor(COL_TEXT);
     ui->setCursor(180, y + 46 - y1 - h / 2);
     ui->print(name);
@@ -403,7 +403,7 @@ void drawMenu() {
     return;
   }
   menuText("Menu", 112, 1, COL_MUTED);
-  const char *items[] = {"Videos", "Settings", "Wi-Fi Upload"};
+  const char *items[] = {"Memories", "Settings", "Wi-Fi Upload"};
   for (int i = 0; i < 3; i++) {
     int y = 151 + i * 73;
     bool sel = selected == i;
@@ -426,7 +426,7 @@ void buttonAction(int i, bool held) {
     } else if (editingOpt) editingOpt = false;
     else if (videoMenu) videoMenu = false;
     else if (screen == MENU) { screen = PLAYBACK; gfx->fillScreen(RGB565_BLACK); return; }
-    else if (screen == TRANSFER) { transferShutdown(); screen = MENU; }
+    else if (screen == TRANSFER) { transferShutdown(); screen = MENU; videoResume(); }
     else screen = MENU;
     drawMenu();
     return;
@@ -434,7 +434,11 @@ void buttonAction(int i, bool held) {
   // Top: tap moves the selection down (wrapping), hold selects.
   if (screen == MENU) {
     if (held) {
-      if (selected == 2) { screen = TRANSFER; transferInit(); }
+      if (selected == 2) {
+        if (!videoPause()) return;
+        screen = TRANSFER;
+        transferInit();
+      }
       else {
         screen = selected == 0 ? VIDEOS : SETTINGS;
         selectedVideo = videoCurrent();

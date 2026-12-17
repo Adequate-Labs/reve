@@ -10,6 +10,13 @@ $libs     = 'Arduino/libraries'
 $buildDir = Join-Path $PSScriptRoot 'build'
 $fwDir    = Join-Path $PSScriptRoot 'firmware'
 
+# Regenerate the gzipped upload page when its readable source changed.
+$pageSrc = Join-Path $sketch 'transfer_page.h'
+$pageGz  = Join-Path $sketch 'transfer_page_gz.h'
+if (!(Test-Path $pageGz) -or (Get-Item $pageSrc).LastWriteTime -gt (Get-Item $pageGz).LastWriteTime) {
+  python (Join-Path $sketch 'tools/page_gz.py') $pageSrc $pageGz
+}
+
 & $cli compile --fqbn $fqbn --libraries $libs --build-path (Join-Path $buildDir 'cache') --output-dir $buildDir --jobs 0 $sketch
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 if ($CompileOnly) { return }

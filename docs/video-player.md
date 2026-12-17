@@ -10,12 +10,14 @@ This document describes the video module in `video.cpp` / `video.h`. The sketch 
 - The UI borrows the catalog through `videoEntries()` and requests switches through `videoSelect()`. It must not free preview pixels or retain catalog-entry references across upload/deletion.
 - `videoPoll(active)` draws at most one frame on core 1, only when the Playback screen is active. Button and motion polling remain in the sketch and continue even if video initialization fails.
 - `videoStop()` asks the worker to close the file and `SD_MMC.end()` before deep sleep; it waits up to 500 ms for the worker's `stopped` flag (or unmounts directly if the worker never started).
-- Transfer uses the module's existing list/upload/remove callbacks. The transfer-state function preserves the previous worker pause check; it is not an acknowledgement that an in-progress SD read has finished. The existing pause/handoff mechanism is unchanged by the file split.
+- Transfer uses the module's existing list/upload/remove callbacks. Entering Transfer waits for `videoPause()` to acknowledge that SD access has stopped; leaving calls `videoResume()`. Preview generation may then safely reuse the reader and slot 0 decoder. An upload refreshes its preview and requests reopening the current selection before playback resumes.
 
 ## Catalog and playback details
 
-- Startup scans `/` and `/video` for `.avi` files. First-frame previews are
-  80×80 center crops cached in PSRAM, 12,800 bytes each.
+- Startup scans `/` and `/video` for `.avi`, `.jpg`, and `.jpeg` files (case-insensitive). Photos and videos share the Memories screen, previews, deletion, and shake-to-play selection. Previews are 80×80 center crops cached in PSRAM, 12,800 bytes each.
+- Photos must be baseline JPEG, at most 466×466 pixels and under 512 KB. The browser converts supported image formats to this size and format, using the same square crop editor without video trim controls. Unsupported formats report an error; HEIC support depends on the browser.
+- A photo is decoded once through the existing slot pipeline and retained in `lastBuf`. Slideshow advances after 15 seconds of visible playback after the fade finishes. Menus, transfer, and sleep do not consume that time. Manual mode holds the photo until a selection or shake. A single-item catalog holds the photo instead of transitioning to itself.
+- Buffers and the worker are initialized even with an empty catalog, so the first upload can play without rebooting.
 - `videoCurrent()` gives the current selection. A switch requested through
   `videoSelect()` is performed by the worker, which resets both frame slots
   and the SD read buffer before acknowledging it.

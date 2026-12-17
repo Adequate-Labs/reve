@@ -44,7 +44,8 @@ owns the flag.
   `hitEof` out-param (it already seeked to 0 to loop). On wrap it discards the
   frame it just read, bumps `playingVideo` sequentially (wraps around), opens
   the next file, and refills the slot from there.
-- **Manual**: previous behavior — the file loops forever.
+- **Manual**: videos loop forever; photos stay on screen until another selection or shake.
+- Photos share the video catalog and shake-to-play controls. In Slideshow mode each photo stays visible for 15 seconds after its fade, then advances sequentially. Time in menus, transfer, or sleep does not count.
 - Picking a video on the VIDEOS screen does not change the mode.
 - **Crossfade**: every switch (slideshow advance and manual select) blends
   the last drawn frame into the new video's first decoded frame over 12

@@ -41,6 +41,18 @@ static volatile bool stopped = false;    // worker has released the SD
 static TaskHandle_t worker = nullptr;
 static volatile bool pauseRequested = false;
 static volatile bool paused = false;
+static volatile bool photoQueued = false;
+static volatile bool photoShown = false;
+static bool photoRedraw = true;
+static volatile uint32_t photoElapsed = 0;
+static uint32_t photoTick = 0;
+static const uint32_t PHOTO_MS = 15000;
+
+static bool isPhoto(const String &path) {
+  String name = path;
+  name.toLowerCase();
+  return name.endsWith(".jpg") || name.endsWith(".jpeg");
+}
 
 // --- chunked SD reader: fetch 16 KB at a time ---
 static uint8_t rdbuf[16 * 1024];
@@ -141,6 +153,9 @@ static void blendFrame(const uint16_t *a, int aw, int ah,
 static void beginTransition(int i) {
   fading = true;
   fadeReady = false;
+  photoQueued = false;
+  photoShown = false;
+  photoElapsed = 0;
   File next = SD_MMC.open(videos[i].path);
   if (next) {
     video.close();
@@ -183,10 +198,12 @@ static void workerTask(void *arg) {
       beginTransition(sel);
       idx = 0;
     }
-    if (state[idx] == ST_EMPTY && (!fading || idx == 0)) {
+    bool photo = isPhoto(videos[playingVideo].path);
+    if (state[idx] == ST_EMPTY && (!fading || idx == 0) && (!photo || !photoQueued)) {
       bool hitEof = false;
       jlen[idx] = nextFrame(jpegBuf[idx], &hitEof);
-      if (hitEof && slideshow && videos.size() > 1) {
+      if (photo) photoQueued = true;
+      if (!photo && hitEof && slideshow && videos.size() > 1) {
         // Slideshow: drop the wrapped frame and fade to the next video.
         beginTransition((playingVideo + 1) % videos.size());
         idx = 0;
@@ -243,17 +260,35 @@ static void makePreview(VideoEntry &entry) {
 }
 
 void videoUploaded(const String &path) {
-  for (auto &v : videos) if (v.path == path) return;
-  videos.push_back({path, nullptr});
-  makePreview(videos.back());
+  if (!jpegBuf[0] || !pixBuf[0]) return;
+  VideoEntry *entry = nullptr;
+  for (auto &v : videos) if (v.path == path) entry = &v;
+  if (!entry) {
+    videos.push_back({path, nullptr});
+    entry = &videos.back();
+  }
+  if (entry->preview) heap_caps_free(entry->preview);
+  entry->preview = nullptr;
+  makePreview(*entry);
   video.close();
+  videoSelect(min(playingVideo, (int)videos.size() - 1));
 }
 
 void videoRemoved(const String &path) {
   for (auto it = videos.begin(); it != videos.end(); ++it)
     if (it->path == path) {
+      int index = it - videos.begin();
+      if (index == playingVideo) video.close();
       if (it->preview) heap_caps_free(it->preview);
       videos.erase(it);
+      if (index < playingVideo) playingVideo--;
+      if (!videos.empty()) {
+        requestedVideo = -1;
+        videoSelect(min(playingVideo, (int)videos.size() - 1));
+      } else {
+        requestedVideo = -1;
+        playingVideo = 0;
+      }
       break;
     }
 }
@@ -303,12 +338,8 @@ void videoSetup(Arduino_GFX &display, void (*pollStartup)(), bool (*transferActi
       if (!f) break;
       String name = f.name();
       name.toLowerCase();
-      if (!f.isDirectory() && name.endsWith(".avi")) videos.push_back({String(f.path()), nullptr});
+      if (!f.isDirectory() && (name.endsWith(".avi") || isPhoto(name))) videos.push_back({String(f.path()), nullptr});
     }
-  }
-  if (videos.empty()) {
-    Serial.println("No .avi found");
-    return;
   }
 
   for (int i = 0; i < 2; i++) {
@@ -330,18 +361,37 @@ void videoSetup(Arduino_GFX &display, void (*pollStartup)(), bool (*transferActi
     makePreview(entry);
     video.close();
   }
-  video = SD_MMC.open(videos[0].path);
-  if (!video) { Serial.println("Could not open video"); return; }
+  if (!videos.empty()) {
+    video = SD_MMC.open(videos[0].path);
+    if (!video) { Serial.println("Could not open media"); return; }
+    Serial.println("Playing: " + String(video.name()));
+  }
   rdLen = rdPos = 0;
   state[0] = state[1] = ST_EMPTY;
-  Serial.println("Playing: " + String(video.name()));
   playbackReady = xTaskCreatePinnedToCore(workerTask, "worker", 4096, NULL, 1, &worker, 0) == pdPASS;
   if (!playbackReady) Serial.println("Video worker failed to start");
 }
 
 void videoPoll(bool active) {
   // slot to show next (alternates)
-  if (!active || !playbackReady || requestedVideo >= 0) {
+  uint32_t now = millis(), elapsed = now - photoTick;
+  photoTick = now;
+  if (!active || !playbackReady || requestedVideo >= 0 || videos.empty()) {
+    photoRedraw = true;
+    delay(1);
+    return;
+  }
+  if (photoShown && !fading) {
+    if (!photoRedraw && slideshow) photoElapsed += elapsed;
+    if (slideshow && photoElapsed >= PHOTO_MS && videos.size() > 1) {
+      videoSelect((playingVideo + 1) % videos.size());
+      return;
+    }
+    if (photoRedraw) {
+      gfx->draw16bitRGBBitmap(max(0, (LCD_WIDTH - lastW) / 2),
+                             max(0, (LCD_HEIGHT - lastH) / 2), lastBuf, lastW, lastH);
+      photoRedraw = false;
+    }
     delay(1);
     return;
   }
@@ -354,6 +404,15 @@ void videoPoll(bool active) {
     gfx->draw16bitRGBBitmap(x, y, blendBuf[fadeStep & 1], imgW[0], imgH[0]);
     fadeStep++;
     if (fadeStep >= FADE_STEPS) {
+      uint16_t *tmp = lastBuf;
+      lastBuf = pixBuf[0];
+      pixBuf[0] = tmp;
+      lastW = imgW[0];
+      lastH = imgH[0];
+      photoShown = isPhoto(videos[playingVideo].path);
+      photoElapsed = 0;
+      photoTick = millis();
+      photoRedraw = false;
       state[0] = ST_EMPTY;   // release the new video's first frame
       cur = 0;               // slot 0 gets the next frame
       fading = false;
@@ -384,6 +443,12 @@ void videoPoll(bool active) {
   pixBuf[cur] = tmp;
   lastW = imgW[cur];
   lastH = imgH[cur];
+  photoShown = isPhoto(videos[playingVideo].path);
+  if (photoShown) {
+    photoElapsed = 0;
+    photoTick = millis();
+    photoRedraw = false;
+  }
 
   state[cur] = ST_EMPTY;   // consumed; reader may refill
   cur ^= 1;
@@ -414,6 +479,8 @@ bool videoPause() {
 }
 
 void videoResume() {
+  photoTick = millis();
+  photoRedraw = true;
   pauseRequested = false;
   if (worker) xTaskNotifyGive(worker);
 }

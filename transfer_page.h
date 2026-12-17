@@ -1,103 +1,302 @@
 #pragma once
 
-// --- upload page: browser crops to 466x466, encodes MJPEG AVI, POSTs to /upload ---
+// Readable source of the upload page. The sketch serves transfer_page_gz.h
+// instead; flasher/build.ps1 regenerates it via tools/page_gz.py when this
+// file is newer, or run: python tools/page_gz.py transfer_page.h transfer_page_gz.h
 static const char TRANSFER_PAGE[] PROGMEM = R"PAGE(
-<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Memory Ornament</title><style>
-body{font-family:sans-serif;max-width:480px;margin:2rem auto;padding:0 1rem}
-button{font-size:1rem;padding:.6rem 1rem}#log{white-space:pre-wrap;font-size:.85rem}
-#spin{display:none;width:1.1em;height:1.1em;margin-left:.6em;vertical-align:-.15em;
- border:3px solid #ccc;border-top-color:#333;border-radius:50%;animation:r .8s linear infinite}
-body.busy #spin{display:inline-block}
-@keyframes r{to{transform:rotate(360deg)}}
-.row{display:flex;align-items:center;gap:.5rem;padding:.4rem 0;border-bottom:1px solid #ddd}
-.row .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.row .meta{font-size:.8rem;color:#666}
+:root{--bg:#eef0e9;--surface:#fbfbf8;--ink:#2b352b;--muted:#7d8a7a;--line:#dfe3d8;
+ --accent:#5f8a6f;--accent-ink:#3c5a46;--danger:#b2543f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+ font-family:system-ui,"Segoe UI",sans-serif;font-size:15px;line-height:1.5}
+.page{max-width:720px;margin:0 auto;padding:32px 24px 64px}
+header{display:flex;align-items:baseline;justify-content:space-between;
+ padding-bottom:24px;border-bottom:1px solid var(--line)}
+.wordmark{font-size:17px;font-weight:600;letter-spacing:-.01em}
+.status{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--accent)}
+section{margin-top:32px}
+h2{font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
+ color:var(--muted);margin:0 0 12px}
+.hint{font-size:13px;color:var(--muted);margin:6px 0 0}
+.drop{border:1px dashed #b9c2b2;border-radius:10px;background:var(--surface);
+ padding:40px 24px;text-align:center;cursor:pointer}
+.drop:hover,.drop.over{border-color:var(--accent)}
+.drop .t1{font-size:15px;font-weight:600}
+.drop .t2{font-size:13px;color:var(--muted);margin-top:4px}
+.drop svg{display:block;margin:0 auto 12px;color:var(--muted)}
+.queue{border:1px solid var(--line);border-radius:10px;background:var(--surface);overflow:hidden}
+.qrow{display:flex;align-items:center;gap:12px;padding:10px 16px}
+.qrow+.qrow{border-top:1px solid var(--line)}
+.qrow .thumb{width:44px;height:44px;border-radius:6px;flex:0 0 auto;background:#3a4438}
+.qrow .info{flex:1;min-width:0}
+.qrow .nm{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qrow .meta{font-size:12px;color:var(--muted)}
+.tag{font-size:11px;font-weight:600;color:var(--accent-ink);background:#dfe8dc;
+ border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:1px}
+.iconbtn{background:none;border:none;padding:6px;color:var(--muted);cursor:pointer;
+ border-radius:6px;display:flex}
+.iconbtn:hover{color:var(--ink);background:#edeee6}
+.iconbtn.danger:hover{color:var(--danger)}
+.bar{height:3px;background:var(--line);border-radius:2px;margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--accent);border-radius:2px}
+.qrow.up .bar i{width:100%;animation:ind 1.2s ease-in-out infinite alternate}
+@keyframes ind{from{transform:translateX(-60%)}to{transform:translateX(60%)}}
+.qrow.done .meta{color:var(--accent-ink)}
+.qrow.err .meta{color:var(--danger)}
+.actions{display:flex;align-items:center;gap:12px;margin-top:16px}
+.btn{font:inherit;font-size:14px;font-weight:600;padding:8px 18px;border-radius:8px;
+ border:1px solid transparent;cursor:pointer}
+.btn.primary{background:var(--accent);color:#fff}
+.btn.primary:disabled{background:#b9c6ba;cursor:default}
+.btn.ghost{background:none;border-color:var(--line);color:var(--ink)}
+.btn.ghost:hover{border-color:#b9c2b2}
+.log{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--muted);
+ background:var(--surface);border:1px solid var(--line);border-radius:10px;
+ padding:12px 16px;white-space:pre-wrap;max-height:140px;overflow:auto}
+.log .ok{color:var(--accent-ink)}
+.log .bad{color:var(--danger)}
 #editor{display:none}
-#stage{position:relative;width:100%;touch-action:none;user-select:none}
-#pv{width:100%;display:block}
-#box{position:absolute;border:2px solid #0af;box-shadow:0 0 0 9999px rgba(0,0,0,.45);
- cursor:move;box-sizing:border-box}
-#strip{position:relative;height:52px;background:#000;border-radius:8px;overflow:hidden;
+.stage{position:relative;border-radius:10px;overflow:hidden;background:#20261f;
  touch-action:none;user-select:none}
-#strip img{width:12.5%;height:100%;object-fit:cover;pointer-events:none}
-.dim{position:absolute;top:0;bottom:0;background:rgba(0,0,0,.55);pointer-events:none}
+#pv,#photo{width:100%;display:block}
+#photo[hidden],#pv[hidden]{display:none}
+.stage.loading #pv,.stage.loading #box{visibility:hidden}
+.stage.loading::after{content:"Loading preview";position:absolute;inset:0;
+ display:flex;align-items:center;justify-content:center;font-size:13px;color:#8b9a88}
+#box{position:absolute;border:1.5px solid #fff;cursor:move;box-sizing:border-box;
+ box-shadow:0 0 0 9999px rgba(20,26,20,.55)}
+.trim{margin-top:16px}
+.trimlabel{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);
+ margin-bottom:8px}
+.trimlabel b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+#strip{position:relative;height:56px;padding:0 14px;border-radius:8px;
+ overflow:hidden;background:#20261f;touch-action:none;user-select:none}
+#strip canvas{position:absolute;top:0;bottom:0;width:12.5%;pointer-events:none}
+.dim{position:absolute;top:0;bottom:0;background:rgba(238,240,233,.55);pointer-events:none}
 #sel{position:absolute;top:0;bottom:0;border:2px solid #fff;border-radius:8px;
- box-sizing:border-box}
-.hd{position:absolute;top:0;bottom:0;width:18px;background:#fff;color:#000;
- display:flex;align-items:center;justify-content:center;font-weight:bold}
-#hl{left:-2px;border-radius:6px 0 0 6px;cursor:ew-resize}
-#hr{right:-2px;border-radius:0 6px 6px 0;cursor:ew-resize}
+ box-sizing:border-box;box-shadow:0 0 0 1px rgba(0,0,0,.3)}
+.hd{position:absolute;top:0;bottom:0;width:22px;display:flex;align-items:center;
+ justify-content:center;cursor:ew-resize}
+.hd::before{content:"";width:10px;height:30px;border-radius:5px;background:#fff;
+ box-shadow:0 0 0 1px rgba(0,0,0,.3)}
+.hd::after{content:"";position:absolute;width:6px;height:6px;
+ border:solid #20261f;border-width:0 2px 2px 0}
+#hl{left:-2px}#hl::after{transform:rotate(135deg)}
+#hr{right:-2px}#hr::after{transform:rotate(-45deg)}
 </style></head><body>
-<h2>Memory Ornament</h2>
+<div class="page">
+<header><span class="wordmark">Memory Ornament</span>
+ <span class="status"><span class="dot"></span><span id="dev"></span></span></header>
 <div id="picker">
- <input type="file" id="f" accept="video/*" multiple><span id="spin"></span>
- <div id="list"></div>
- <button id="go" disabled>Upload</button>
+<section>
+ <h2>Add photos and videos</h2>
+ <div class="drop" id="drop">
+  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+   stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+   <path d="M12 16V4m0 0l-4 4m4-4l4 4"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>
+  </svg>
+  <div class="t1">Drop photos or videos here, or browse</div>
+  <div class="t2">Converted to 466&times;466 JPEG photos or MJPEG videos before upload. Photos display for 15 seconds in slideshow mode.</div>
+ </div>
+ <input type="file" id="f" accept="video/*,image/*" multiple hidden>
+</section>
+<section id="qwrap" hidden>
+ <h2>Queue</h2>
+ <div class="queue" id="queue"></div>
+ <div class="actions">
+  <button class="btn primary" id="go" disabled>Upload</button>
+  <button class="btn ghost" id="clear">Clear</button>
+ </div>
+</section>
+<section id="logwrap" hidden>
+ <h2>Activity</h2>
+ <div class="log" id="log"></div>
+</section>
 </div>
 <div id="editor">
- <div id="stage"><video id="pv" muted playsinline></video><div id="box"></div></div>
- <p><span id="tr"></span></p>
- <div id="strip"><div class="dim" id="dL"></div><div class="dim" id="dR"></div>
- <div id="sel"><div class="hd" id="hl">&lsaquo;</div><div class="hd" id="hr">&rsaquo;</div></div></div>
- <p>Drag the ends of the white strip to trim. Drag the blue box to choose the crop area.</p>
- <button id="save">Save</button>
+<section>
+ <h2 id="edname">Crop &amp; trim</h2>
+ <div class="stage"><video id="pv" muted playsinline loop></video><img id="photo" alt="Photo crop preview" hidden><div id="box"></div></div>
+ <p class="hint">Drag the square to set the crop region for the round display.</p>
+ <div class="trim">
+  <div class="trimlabel"><span>Clip length</span><b id="tr"></b></div>
+  <div id="strip"><div class="dim" id="dL"></div><div class="dim" id="dR"></div>
+   <div id="sel"><div class="hd" id="hl"></div><div class="hd" id="hr"></div></div></div>
+ </div>
+ <div class="actions" style="margin-top:24px">
+  <button class="btn primary" id="save">Save</button>
+  <button class="btn ghost" id="back">Back</button>
+ </div>
+</section>
 </div>
-<div id="log"></div>
+</div>
 <script>
-const FPS=15, SIZE=466, MAXS=180;
-const log=m=>document.getElementById('log').textContent+=m+'\n';
-const fi=document.getElementById('f');
-let queue=[]; // {file, edit:{t0,t1,sx,sy} or null}
-let picked=false;
-fi.addEventListener('click',()=>{picked=false;document.body.classList.add('busy')});
-fi.addEventListener('change',()=>{picked=true;document.body.classList.remove('busy');
- for(const f of fi.files)queue.push({file:f,edit:null});
- renderList()});
-// dialog cancelled -> no change event; clear spinner when focus returns
-addEventListener('focus',()=>setTimeout(()=>{if(!picked)document.body.classList.remove('busy')},300));
-
-function renderList(){
- const l=document.getElementById('list');l.innerHTML='';
- queue.forEach((it,i)=>{
-  const r=document.createElement('div');r.className='row';
-  const nm=document.createElement('span');nm.className='nm';nm.textContent=it.file.name;
-  const meta=document.createElement('span');meta.className='meta';
-  meta.textContent=it.edit?'edited':'default';
-  const b=document.createElement('button');b.textContent='Edit';
-  b.onclick=()=>openEditor(it,meta);
-  r.append(nm,meta,b);l.appendChild(r);
- });
- document.getElementById('go').disabled=!queue.length;
+const FPS=15,SIZE=466,MAXS=180;
+const $=id=>document.getElementById(id);
+$('dev').textContent=location.host;
+const queue=[]; // {file,edit,thumb,state,pct,row}
+const isPhoto=file=>file.type.startsWith('image/')||/\.(jpe?g|png|webp|gif|bmp|avif|heic|heif)$/i.test(file.name);
+async function loadPhoto(file,img=new Image()){
+ const url=URL.createObjectURL(file);
+ try{img.src=url;await img.decode();return img}
+ catch(e){throw new Error('browser cannot decode this photo - try JPEG or PNG')}
+ finally{URL.revokeObjectURL(url)}
 }
+const fmt=n=>n>1e6?(n/1e6).toFixed(1)+' MB':Math.max(1,n>>10)+' KB';
+const logEl=$('log');
+const log=(m,cls,it)=>{$('logwrap').hidden=false;
+ const d=document.createElement('div');if(cls)d.className=cls;d.textContent=m;
+ logEl.appendChild(d);logEl.scrollTop=logEl.scrollHeight;
+ if(it)(it.logs=it.logs||[]).push(d)};
 
-// --- per-file editor ---
-const pv=document.getElementById('pv'),box=document.getElementById('box'),
- strip=document.getElementById('strip'),sel=document.getElementById('sel'),
- dL=document.getElementById('dL'),dR=document.getElementById('dR'),
- hl=document.getElementById('hl'),hr=document.getElementById('hr'),tr=document.getElementById('tr');
+/* ---------- picker ---------- */
+$('drop').onclick=()=>$('f').click();
+['dragover','dragleave','drop'].forEach(ev=>$('drop').addEventListener(ev,e=>{
+ e.preventDefault();$('drop').classList.toggle('over',ev==='dragover');
+ if(ev==='drop')addFiles(e.dataTransfer.files)}));
+$('f').addEventListener('change',()=>addFiles($('f').files));
+function addFiles(fs){
+ for(const f of fs){const it={file:f,edit:null,state:'idle',pct:0};queue.push(it);thumb(it)}
+ renderQueue();
+}
+// one seek to grab a poster frame for the queue row
+async function thumb(it){
+ if(isPhoto(it.file)){
+  try{
+   const img=await loadPhoto(it.file),s=Math.min(img.naturalWidth,img.naturalHeight);
+   const c=document.createElement('canvas');c.width=c.height=44;
+   c.getContext('2d').drawImage(img,(img.naturalWidth-s)/2,(img.naturalHeight-s)/2,s,s,0,0,44,44);
+   it.thumb=c;
+  }catch(e){}
+  renderQueue();return;
+ }
+ const v=document.createElement('video');v.muted=true;v.playsInline=true;
+ v.src=URL.createObjectURL(it.file);
+ try{
+  await new Promise((r,j)=>{v.onloadedmetadata=r;v.onerror=j});
+  it.dur=v.duration;
+  v.currentTime=Math.min(1,v.duration/4);
+  await new Promise(r=>v.onseeked=r);
+  const c=document.createElement('canvas');c.width=c.height=44;
+  const s=Math.min(v.videoWidth,v.videoHeight);
+  c.getContext('2d').drawImage(v,(v.videoWidth-s)/2,(v.videoHeight-s)/2,s,s,0,0,44,44);
+  it.thumb=c;
+ }catch(e){}
+ URL.revokeObjectURL(v.src);renderQueue();
+}
+function stateText(it){
+ if(it.state==='done')return 'uploaded';
+ if(it.state==='err')return 'failed (see activity)';
+ if(it.state==='conv')return 'converting '+it.pct+'%';
+ if(it.state==='up')return 'uploading';
+ return fmt(it.file.size)+(isPhoto(it.file)?' · photo · 15s slideshow':it.dur?` · ${it.dur.toFixed(0)}s`:'');
+}
+function renderQueue(){
+ $('qwrap').hidden=!queue.length;
+ const el=$('queue');el.innerHTML='';
+ queue.forEach((it,i)=>{
+  const r=document.createElement('div');
+  r.className='qrow'+(it.state!=='idle'?' '+it.state:'');
+  const th=it.thumb||document.createElement('canvas');
+  th.className='thumb';if(!it.thumb){th.width=th.height=44}
+  const info=document.createElement('div');info.className='info';
+  info.innerHTML=`<div class="nm">${it.file.name}${it.edit?'<span class="tag">edited</span>':''}</div>
+   <div class="meta">${stateText(it)}</div>
+   ${(it.state==='conv'||it.state==='up')?`<div class="bar"><i style="width:${it.pct}%"></i></div>`:''}`;
+  const ed=document.createElement('button');ed.className='iconbtn';ed.title='Edit';
+  ed.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 20l4.5-1L20 7.5a2.1 2.1 0 0 0-3-3L5.5 16 4 20z"/></svg>';
+  ed.onclick=()=>openEditor(it);
+  const rm=document.createElement('button');rm.className='iconbtn danger';rm.title='Remove';
+  rm.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  rm.onclick=()=>{queue.splice(i,1);
+   (it.logs||[]).forEach(d=>d.remove());
+   if(!logEl.children.length)$('logwrap').hidden=true;
+   renderQueue()};
+  r.append(th,info,ed,rm);el.appendChild(r);
+ });
+ $('go').disabled=!queue.length;
+}
+$('clear').onclick=()=>{queue.length=0;renderQueue()};
+
+/* ---------- editor ---------- */
+const pv=$('pv'),box=$('box'),strip=$('strip'),sel=$('sel'),
+ dL=$('dL'),dR=$('dR'),hl=$('hl'),hr=$('hr'),tr=$('tr');
 let cur=null,side=0,dur=0,f0=0,f1=1;
-async function openEditor(it,metaEl){
- cur={it,metaEl};
- document.getElementById('picker').style.display='none';
- document.getElementById('editor').style.display='block';
+let cropW=0,cropH=0;
+const photo=$('photo');
+async function openEditor(it){
+ cur=it;
+ $('picker').style.display='none';$('editor').style.display='block';
+ document.querySelector('.stage').classList.add('loading');
+ const still=isPhoto(it.file);
+ pv.hidden=still;photo.hidden=!still;
+ document.querySelector('.trim').style.display=still?'none':'';
+ $('edname').textContent=(still?'Crop: ':'Crop & trim: ')+it.file.name;
+ if(still){
+  try{
+   await loadPhoto(it.file,photo);
+   if(cur!==it)return;
+   cropW=photo.naturalWidth;cropH=photo.naturalHeight;
+   side=Math.min(cropW,cropH);
+   const e=it.edit||{sx:(cropW-side)/2,sy:(cropH-side)/2};
+   document.querySelector('.stage').classList.remove('loading');
+   placeBox(e.sx,e.sy);
+  }catch(e){closeEditor(false);log('Error on '+it.file.name+': '+e.message,'bad',it)}
+  return;
+ }
  it._url=it._url||URL.createObjectURL(it.file);pv.src=it._url;
- await new Promise((r,j)=>{pv.onloadedmetadata=r;pv.onerror=()=>j(new Error('cannot read this file'))});
+ try{await new Promise((r,j)=>{pv.onloadedmetadata=r;
+  pv.onerror=()=>j(new Error('cannot read this file'))})}
+ catch(e){closeEditor(false);log('Error on '+it.file.name+': '+e.message,'bad',it);return}
  dur=pv.duration;
- side=Math.min(pv.videoWidth,pv.videoHeight);
+ // HEVC and other unsupported codecs: metadata loads but frames decode black or not at all
+ if(!pv.videoWidth||!(await probeFrames(pv)))
+  {closeEditor(false);log('Error on '+it.file.name+': cannot decode this codec - try H.264 MP4','bad',it);return}
+ cropW=pv.videoWidth;cropH=pv.videoHeight;
+ side=Math.min(cropW,cropH);
  const e=it.edit||{t0:0,t1:Math.min(dur,MAXS),sx:(pv.videoWidth-side)/2,sy:(pv.videoHeight-side)/2};
  f0=e.t0/dur;f1=e.t1/dur;
+ pv.currentTime=e.t0;
  updSel();placeBox(e.sx,e.sy);
- strip.querySelectorAll('img').forEach(i=>i.remove());
+ // stay paused through probing + filmstrip; playback starts once thumbs finish
+ strip.querySelectorAll('canvas').forEach(i=>i.remove());
  thumbs(0,cur);
 }
+// draw a few sampled frames and check for any non-black pixel
+async function probeFrames(v){
+ const c=document.createElement('canvas');c.width=c.height=8;
+ const cx=c.getContext('2d');
+ for(const t of [0.1,0.5,0.9]){
+  v.currentTime=v.duration*t;
+  await Promise.race([new Promise(r=>v.onseeked=r),new Promise(r=>setTimeout(r,2000))]);
+  try{cx.drawImage(v,0,0,8,8)}catch(e){continue}
+  const px=cx.getImageData(0,0,8,8).data;
+  for(let k=0;k<px.length;k+=4)if(px[k]>16||px[k+1]>16||px[k+2]>16)return true;
+ }
+ return false;
+}
 // filmstrip: 8 thumbnails spread across the video; drawn one seek at a time
+// preview loops inside the trimmed window only
+pv.addEventListener('timeupdate',()=>{
+ if(cur&&!pv.paused&&pv.currentTime>=f1*dur)pv.currentTime=f0*dur;
+});
 async function thumbs(i,mine){
- if(i>=8||cur!==mine)return;
- pv.currentTime=dur*i/8;await new Promise(r=>pv.onseeked=r);
- const c=document.createElement('canvas');c.height=40;c.width=Math.max(8,Math.round(40*pv.videoWidth/pv.videoHeight));
- c.getContext('2d').drawImage(pv,0,0,c.width,c.height);
- const img=new Image();img.src=c.toDataURL();strip.insertBefore(img,dL);
+ if(i>=8||cur!==mine){if(cur===mine){pv.currentTime=f0*dur;
+  pv.oncanplay=()=>{pv.oncanplay=null;
+   document.querySelector('.stage').classList.remove('loading');
+   pv.play().catch(()=>{})};
+  if(pv.readyState>=3)pv.oncanplay()}return}
+ pv.currentTime=dur*i/8;
+ await Promise.race([new Promise(r=>pv.onseeked=r),new Promise(r=>setTimeout(r,3000))]);
+ const c=document.createElement('canvas');c.height=56;
+ c.width=Math.max(8,Math.round(56*pv.videoWidth/pv.videoHeight));
+ try{c.getContext('2d').drawImage(pv,0,0,c.width,c.height)}catch(e){}
+ c.style.left=i*12.5+'%';
+ strip.insertBefore(c,dL);
  thumbs(i+1,mine);
 }
 // selection window is a fraction of duration: f0..f1, min gap 0.1s, max span MAXS
@@ -107,11 +306,13 @@ function updSel(){
  f0=Math.min(Math.max(f0,0),f1-mn);
  sel.style.left=f0*100+'%';sel.style.width=(f1-f0)*100+'%';
  dL.style.width=f0*100+'%';dR.style.left=f1*100+'%';dR.style.width=(1-f1)*100+'%';
- tr.textContent='Trim: '+(f0*dur).toFixed(1)+'s - '+(f1*dur).toFixed(1)+'s';
+ tr.textContent=(f0*dur).toFixed(1)+'s - '+(f1*dur).toFixed(1)+'s';
 }
-function fracAt(x){const r=strip.getBoundingClientRect();return Math.min(1,Math.max(0,(x-r.left)/r.width))}
+// track width excludes the strip's horizontal padding
+const fracAt=x=>{const r=strip.getBoundingClientRect();
+ return Math.min(1,Math.max(0,(x-r.left-14)/(r.width-28)))};
 let td=null;
-function tstart(mode){return e=>{td={mode,x:fracAt(e.clientX),f0,f1};sel.setPointerCapture(e.pointerId)}}
+const tstart=mode=>e=>{td={mode,x:fracAt(e.clientX),f0,f1};sel.setPointerCapture(e.pointerId)};
 hl.addEventListener('pointerdown',tstart('l'));
 hr.addEventListener('pointerdown',tstart('r'));
 sel.addEventListener('pointerdown',e=>{if(!e.target.classList.contains('hd'))tstart('m')(e)});
@@ -126,7 +327,7 @@ sel.addEventListener('pointermove',e=>{
 });
 sel.addEventListener('pointerup',()=>td=null);
 // crop box is a fixed-size square; only its position changes
-function scale(){return pv.clientWidth/pv.videoWidth}
+const scale=()=>(cur&&isPhoto(cur.file)?photo:pv).clientWidth/cropW;
 function placeBox(sx,sy){
  const s=scale(),bs=side*s;
  box.style.width=box.style.height=bs+'px';
@@ -134,24 +335,26 @@ function placeBox(sx,sy){
  box._sx=sx;box._sy=sy;
 }
 let drag=null;
-box.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,sx:box._sx,sy:box._sy};box.setPointerCapture(e.pointerId)});
+box.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,sx:box._sx,sy:box._sy};
+ box.setPointerCapture(e.pointerId)});
 box.addEventListener('pointermove',e=>{
  if(!drag)return;
- const s=scale(),maxX=pv.videoWidth-side,maxY=pv.videoHeight-side;
- const nx=Math.min(maxX,Math.max(0,drag.sx+(e.clientX-drag.x)/s));
- const ny=Math.min(maxY,Math.max(0,drag.sy+(e.clientY-drag.y)/s));
- placeBox(nx,ny);
+ const s=scale(),maxX=cropW-side,maxY=cropH-side;
+ placeBox(Math.min(maxX,Math.max(0,drag.sx+(e.clientX-drag.x)/s)),
+        Math.min(maxY,Math.max(0,drag.sy+(e.clientY-drag.y)/s)));
 });
 box.addEventListener('pointerup',()=>drag=null);
-document.getElementById('save').onclick=()=>{
- cur.it.edit={t0:f0*dur,t1:f1*dur,sx:box._sx,sy:box._sy};
- cur.metaEl.textContent='edited';
- document.getElementById('editor').style.display='none';
- document.getElementById('picker').style.display='block';
- cur=null; // stops the thumbnail loop
- pv.removeAttribute('src');pv.load();
-};
+function closeEditor(save){
+ if(save&&cur)cur.edit={t0:f0*dur,t1:f1*dur,sx:box._sx,sy:box._sy};
+ cur=null;
+ $('editor').style.display='none';$('picker').style.display='block';
+ pv.pause();pv.removeAttribute('src');pv.load();
+ renderQueue();
+}
+$('save').onclick=()=>closeEditor(true);
+$('back').onclick=()=>closeEditor(false);
 
+/* ---------- conversion + upload ---------- */
 function u8(v){const b=new Uint8Array(4);new DataView(b.buffer).setUint32(0,v,true);return b}
 function str(s){return[...s].map(c=>c.charCodeAt(0))}
 function buildAVI(frames,fps){
@@ -173,7 +376,17 @@ function buildAVI(frames,fps){
  for(let i=0;i<frames.length;i++){W(str('00dc'));W(u8(0x10));W(u8(off[i]));W(u8(frames[i].length))}
  return out;
 }
-async function convert(file,e){
+async function convert(it){
+ const file=it.file,e=it.edit;
+ if(isPhoto(file)){
+  const img=await loadPhoto(file),sd=Math.min(img.naturalWidth,img.naturalHeight);
+  const cv=document.createElement('canvas');cv.width=cv.height=SIZE;
+  const cx=cv.getContext('2d');cx.fillStyle='#000';cx.fillRect(0,0,SIZE,SIZE);
+  cx.drawImage(img,e?e.sx:(img.naturalWidth-sd)/2,e?e.sy:(img.naturalHeight-sd)/2,sd,sd,0,0,SIZE,SIZE);
+  const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',0.6));
+  if(!blob)throw new Error('could not convert this photo');
+  it.pct=100;return new Uint8Array(await blob.arrayBuffer());
+ }
  const v=document.createElement('video');v.muted=true;v.playsInline=true;
  v.src=URL.createObjectURL(file);
  await new Promise((r,j)=>{v.onloadedmetadata=r;v.onerror=()=>j(new Error('browser cannot read this file'))});
@@ -192,32 +405,38 @@ async function convert(file,e){
   const px=cx.getImageData(0,0,SIZE,SIZE).data;
   for(let k=0;k<px.length;k+=997*4){if(px[k]>16||px[k+1]>16||px[k+2]>16){anyBright=true;break}}
   frames.push(new Uint8Array(await(await new Promise(r=>cv.toBlob(r,'image/jpeg',0.6))).arrayBuffer()));
+  it.pct=Math.round((i+1)/n*100);renderQueue();
  }
  URL.revokeObjectURL(v.src);
  if(!anyBright)throw new Error('video decoded to black - codec unsupported, try H.264 MP4');
  return buildAVI(frames,FPS);
 }
-document.getElementById('go').onclick=async()=>{
- const go=document.getElementById('go');
+$('go').onclick=async()=>{
+ const go=$('go');
  if(!queue.length)return;
  let uploaded=0;
- go.disabled=true;document.body.classList.add('busy');
+ go.disabled=true;
  for(const it of queue){
   const file=it.file;
-  const name=file.name.replace(/\.[^.]+$/,'').replace(/[^\w.-]/g,'_')+'.avi';
-  log('Converting '+file.name+' ...');
+  const name=file.name.replace(/\.[^.]+$/,'').replace(/[^\w.-]/g,'_')+(isPhoto(file)?'.jpg':'.avi');
+  it.state='conv';it.pct=0;renderQueue();
+  log('Converting '+file.name+' ...',null,it);
   try{
-   const avi=await convert(file,it.edit);
-   log('Uploading '+name+' ('+(avi.length>>10)+' KB) ...');
+   const avi=await convert(it);
+   it.state='up';renderQueue();
+   log('Uploading '+name+' ('+(avi.length>>10)+' KB) ...',null,it);
    const fd=new FormData();fd.append('file',new Blob([avi]),name);
    const r=await fetch('/upload',{method:'POST',body:fd});
+   it.state=r.ok?'done':'err';renderQueue();
    if(r.ok)uploaded++;
-   log(r.ok?'Done: '+name:'Upload failed: '+r.status);
-  }catch(e){log('Error on '+file.name+': '+e.message)}
+   log(r.ok?'Done: '+name:'Upload failed: '+r.status,r.ok?'ok':'bad',it);
+  }catch(e){it.state='err';renderQueue();log('Error on '+file.name+': '+e.message,'bad',it)}
  }
- log(uploaded===queue.length?'All videos uploaded.':'Batch complete: '+uploaded+' of '+queue.length+' videos uploaded. See errors above.');
- queue=[];renderList();fi.value='';
- go.disabled=false;document.body.classList.remove('busy');
+ if(queue.length>1)
+  log(uploaded===queue.length?'All files uploaded.':
+   'Batch complete: '+uploaded+' of '+queue.length+' files uploaded. See errors above.');
+ queue.length=0;renderQueue();$('f').value='';
+ go.disabled=false;
 };
 </script></body></html>
 )PAGE";

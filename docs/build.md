@@ -27,6 +27,14 @@ If script execution is blocked, do not change execution policy automatically. Ru
 
 Arduino IDE and CLI builds can use different caches; compare build timings within the same workflow. Source-file splitting does not change firmware upload speed.
 
+## Browser photo checks
+
+Run `python tools/test_photos.py` from the repo root. This uses local Chrome in headless mode (without a visible window), a temporary browser profile, and a local test server. Use `--browser "path/to/browser.exe"` for another Chromium-based browser.
+
+The checks cover JPEG conversion and dimensions, crop editing, transparent and unsupported photos, batch upload filenames, and AVI generation. Device slideshow timing, shake selection, sleep/resume, and mixed photo/video transitions still need hardware verification.
+
+If using the direct CLI build instead of `build.ps1`, first regenerate the compressed page with `python tools/page_gz.py transfer_page.h transfer_page_gz.h` after editing the upload page.
+
 ## Release firmware
 
 Omit `-CompileOnly` to compile and stage binaries in **committed** `flasher/firmware`. Only do this when preparing a firmware update. See [Transfer](transfer.md) for browser flashing and provisioning.
