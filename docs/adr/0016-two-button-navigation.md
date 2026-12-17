@@ -15,4 +15,4 @@ reverting [0014](0014-cycle-dials-with-top-button.md).
 Back moves from a bottom tap to a bottom hold, mirroring hold-top
 select, so accidental taps can't leave a screen. Both bezel arcs are
 restored: top spans -41°..-16°, bottom 16°..41°, each filling dark as
-its hold progresses. The hold threshold drops from 700 ms to 300 ms.
+its hold progresses. The hold threshold drops from 700 ms to 400 ms.

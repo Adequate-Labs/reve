@@ -37,7 +37,7 @@ static int videoActSel = 0;       // cursor inside the submenu
 static bool buttonsReady = false;
 static const uint8_t PWR_ADDRESS = 0x20;
 static const uint8_t PWR_MASK = 1 << 4;
-static const uint32_t DEBOUNCE_MS = 30, HOLD_MS = 300;
+static const uint32_t DEBOUNCE_MS = 30, HOLD_MS = 400;
 static uint32_t lastActivityMs = 0;
 // ms per SLEEP_OPTS entry; 0 = never sleep
 static const uint32_t SLEEP_MS[] = {30UL*1000, 5UL*60*1000, 30UL*60*1000, 60UL*60*1000, 24UL*60*60*1000, 0};
@@ -156,8 +156,8 @@ bool hasHoldAction(int i) {
 int holdProgress(int i, uint32_t now) {
   const Button &b = buttons[i];
   uint32_t elapsed = now - b.pressedAt;
-  if (!hasHoldAction(i) || !b.down || b.handled || elapsed <= 100) return 0;
-  return min(25UL, (elapsed - 100) * 25 / (HOLD_MS - 100));
+  if (!hasHoldAction(i) || !b.down || b.handled || elapsed <= 200) return 0;
+  return min(25UL, (elapsed - 200) * 25 / (HOLD_MS - 200));
 }
 
 // Battery glyph + % centered near the bottom edge, drawn on every menu
