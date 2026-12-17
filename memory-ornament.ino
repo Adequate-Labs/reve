@@ -37,7 +37,7 @@ static int videoActSel = 0;       // cursor inside the submenu
 static bool buttonsReady = false;
 static const uint8_t PWR_ADDRESS = 0x20;
 static const uint8_t PWR_MASK = 1 << 4;
-static const uint32_t DEBOUNCE_MS = 30, HOLD_MS = 700;
+static const uint32_t DEBOUNCE_MS = 30, HOLD_MS = 550;
 static uint32_t lastActivityMs = 0;
 // ms per SLEEP_OPTS entry; 0 = never sleep
 static const uint32_t SLEEP_MS[] = {30UL*1000, 5UL*60*1000, 30UL*60*1000, 60UL*60*1000, 24UL*60*60*1000, 0};
@@ -147,8 +147,10 @@ void rightText(const char *text, int rx, int cy, int size, uint16_t color) {
 #define COL_MUTED  0x8C51  // light gray
 
 bool hasHoldAction(int i) {
-  return i == 0 && (screen == MENU || screen == SETTINGS ||
-    (screen == VIDEOS && !videoEntries().empty() && videoCanSelect()));
+  // Bottom's hold is "back", which applies on every menu screen.
+  if (i == 1) return screen != PLAYBACK;
+  return screen == MENU || screen == SETTINGS ||
+    (screen == VIDEOS && !videoEntries().empty() && videoCanSelect());
 }
 
 int holdProgress(int i, uint32_t now) {
@@ -193,11 +195,10 @@ void drawMenuControls() {
   ui->fillRect(390, 80, 63, 310, COL_BG);
   uint32_t now = millis();
   for (int i = 0; i < 2; i++) {
-    // Top: skip entirely where holds have no action. Bottom: tap-only,
-    // so always draw its back glyph but never a hold bar.
-    if (i == 0 && !hasHoldAction(0)) continue;
-    int progress = i == 0 ? holdProgress(0, now) : 0;
-    for (int step = 0; step <= 50 && i == 0; step++) {
+    // Each button draws its arc only where its hold has an action.
+    if (!hasHoldAction(i)) continue;
+    int progress = holdProgress(i, now);
+    for (int step = 0; step <= 50; step++) {
       float angle = (i == 0 ? -41.0f : 16.0f) + step * 0.5f;
       float radians = angle * DEG_TO_RAD;
       uint16_t color = step < progress * 2 ? 0x4C8E : 0xCEB9;
@@ -417,9 +418,9 @@ void drawMenu() {
 void buttonAction(int i, bool held) {
   if (screen == PLAYBACK) return;
   const auto &videos = videoEntries();
-  // A bottom tap always means "back"; bottom holds do nothing.
-  if (i == 1) {
-    if (held) return;
+  // A bottom hold always means "back": cancel an open editor or leave
+  // the current screen.
+  if (i == 1 && held) {
     if (editingSens) {
       if (selectedSetting == 0) applyBrightness(setBright);
       editingSens = false;
@@ -431,7 +432,8 @@ void buttonAction(int i, bool held) {
     drawMenu();
     return;
   }
-  // Top: tap moves the selection down (wrapping), hold selects.
+  // Taps move the selection: top up (-1), bottom down (+1); hold top selects.
+  int dir = i == 0 ? -1 : 1;
   if (screen == MENU) {
     if (held) {
       if (selected == 2) {
@@ -445,11 +447,11 @@ void buttonAction(int i, bool held) {
         selectedSetting = 0;
         editingSens = editingOpt = videoMenu = false;
       }
-    } else selected = (selected + 1) % 3;
+    } else selected = (selected + dir + 3) % 3;
   } else if (screen == SETTINGS) {
     if (editingSens) {
       if (held) { saveDialValue(); editingSens = false; }
-      else previewDialValue(editValue % 10 + 1);
+      else previewDialValue((editValue - 1 + dir + 10) % 10 + 1);
     } else if (editingOpt) {
       int n = OPT_COUNTS[selectedSetting];
       if (held) {
@@ -464,13 +466,13 @@ void buttonAction(int i, bool held) {
         }
         editingOpt = false;
       }
-      else optSel = (optSel + 1) % n;
+      else optSel = (optSel + dir + n) % n;
     } else if (held) {
       if (selectedSetting == 0 || selectedSetting == 4) {
         editingSens = true;
         previewDialValue(selectedSetting == 0 ? setBright : setShakeSens);
       } else { editingOpt = true; optSel = settingValue(selectedSetting); }
-    } else selectedSetting = (selectedSetting + 1) % NUM_SETTINGS;
+    } else selectedSetting = (selectedSetting + dir + NUM_SETTINGS) % NUM_SETTINGS;
   } else if (screen == VIDEOS && !videos.empty()) {
     if (videoMenu) {
       if (held) {
@@ -482,11 +484,11 @@ void buttonAction(int i, bool held) {
         } else if (videoDelete(selectedVideo)) {
           selectedVideo = max(0, min(selectedVideo, (int)videos.size() - 1));
         }
-      } else videoActSel = (videoActSel + 1) % 2;
+      } else videoActSel = (videoActSel + dir + 2) % 2;
     } else if (held) {
       videoMenu = true;
       videoActSel = 0;
-    } else selectedVideo = (selectedVideo + 1) % videos.size();
+    } else selectedVideo = (selectedVideo + dir + videos.size()) % videos.size();
   } else return;
   if (screen != PLAYBACK) drawMenu();
 }

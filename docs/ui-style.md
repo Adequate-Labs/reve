@@ -7,10 +7,10 @@ firmware drawing code changes; HTML mockups in `mockups/` should follow it.
 ## Buttons and navigation
 
 In the intended orientation, top is **PWR** and bottom is **BOOT**.
-Top press opens the menu; top taps cycle the selection down (wrapping).
-Hold top for 700 ms to select/enter; tap bottom to go back (no hold
-needed). Release PWR after the action: its hardware long-hold power-off
-behavior still applies.
+Top press opens the menu; taps navigate up (top) and down (bottom,
+both wrapping). Hold top for 550 ms to select/enter; hold bottom to go
+back or cancel an open editor. Release PWR after the action: its
+hardware long-hold power-off behavior still applies.
 
 PWR reads high on the TCA9554 at I2C address `0x20`, input register 0, bit 4.
 Configure bit 4 as input in register 3 and non-inverted in register 2.
@@ -41,14 +41,14 @@ Font: FreeSansBold 10pt bitmap font. Text sizes 1-2. Titles centered, muted.
 
 - Hold progress = a **continuous curved bar hugging the bezel**, drawn as
   radius-2 px dots spaced 0.5deg apart (they merge into a solid ~4 px stroke)
-  on a 216 px-radius circle. Only the top button has hold actions: its bar
-  spans -41deg to -16deg (screen coords, 0deg = 3 o'clock, +y down). The bar
-  fills dark (`0x4C8E`) from the outer end as the hold progresses; idle is
-  `0xCEB9`.
+  on a 216 px-radius circle. Both buttons have hold actions: top's bar
+  spans -41deg to -16deg, bottom's 16deg to 41deg (screen coords, 0deg =
+  3 o'clock, +y down). Each bar fills dark (`0x4C8E`) from the outer end
+  as the hold progresses; idle is `0xCEB9`.
 - Glyphs are thin 3-stroke line drawings, **no enclosing circle**:
   - top (y=135): a check mark (shown wherever hold-select applies)
-  - bottom (y=331): a left arrow ("back"); always shown in menus, with no
-    progress bar since bottom is tap-only
+  - bottom (y=331): a left arrow ("back"); shown on every menu screen
+    since hold-bottom always goes back
 - Vertical strip x=390..453 is cleared to COL_BG before redrawing; content
   should keep clear of x > ~388.
 

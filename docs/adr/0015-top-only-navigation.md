@@ -1,5 +1,8 @@
 # Top-button-only navigation; bottom is tap-to-back
 
+Superseded by [0016](0016-two-button-navigation.md) — taps navigate
+up/down again and back moved to a bottom hold.
+
 Accepted on 2026-12-06; extends the dial pattern from
 [0014](0014-cycle-dials-with-top-button.md) to all screens.
 
