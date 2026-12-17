@@ -104,6 +104,8 @@ The page is plain HTML and JavaScript. Its readable source is `TRANSFER_PAGE` in
 Selected files collect in a list first; nothing converts until the Upload button is pressed.
 The picker accepts photos and videos in the same queue. Each file has an Edit button with a draggable square choosing the 466×466 crop. Videos also have trim controls; photos do not. Files never opened in the editor use a center crop (and the whole clip for videos).
 
+The editor also has an Upload filename field for photos and videos. Only the name is editable; the upload extension is fixed and shown separately (`.jpg` for photos, `.avi` for videos). Save applies the name to the queue and upload; Back discards changes. Names may contain letters, digits, dots, hyphens, and underscores, but cannot be empty or only dots. The original local file and its type are unchanged.
+
 Photos are decoded by the browser, cropped and resized on a canvas, and encoded as a single baseline JPEG at quality 0.6 with a `.jpg` filename. Transparent areas become black. JPEG, PNG, WebP, and other image formats work when the browser can decode them; HEIC/HEIF support depends on the browser. Unsupported photos report an error rather than being sent as videos. Animated image inputs become one still photo.
 
 Photos appear alongside videos in Memories and work with Play, Delete, and Shake to play. Slideshow holds each photo for 15 seconds of visible playback; Manual holds it until selection or shake.

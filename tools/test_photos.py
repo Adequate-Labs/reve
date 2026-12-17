@@ -35,8 +35,27 @@ tests = r"""
   await openEditor(it);
   check(pv.hidden&&!photo.hidden&&document.querySelector('.trim').style.display==='none','photo editor hides video and trim controls');
   check(box._sx===100&&box._sy===0&&scale()>0,'photo editor restores crop');
+  check($('filename')&&$('filename').value==='landscape'&&$('fileext').textContent==='.jpg','photo editor separates basename from locked upload extension');
+  $('filename').value='holiday.2026';
   placeBox(0,0);closeEditor(true);
   check(it.edit.sx===0&&it.edit.sy===0,'photo crop saves');
+  check(uploadName(it)==='holiday.2026.jpg'&&it.file.name==='landscape.PNG','photo rename preserves the source file and converted extension');
+  queue.push(it);renderQueue();
+  check($('queue').querySelector('.nm').textContent.includes('holiday.2026.jpg'),'queue shows saved rename');
+  queue.length=0;
+  await openEditor(it);
+  check($('filename').value==='holiday.2026','reopening restores saved filename');
+  $('filename').value='discarded';closeEditor(false);
+  check(uploadName(it)==='holiday.2026.jpg','Back discards filename changes');
+  for(const bad of ['', '   ', '../escape', 'bad<name>', '...']){
+   await openEditor(it);$('filename').value=bad;closeEditor(true);
+   check(cur===it&&uploadName(it)==='holiday.2026.jpg','invalid filename is rejected: '+JSON.stringify(bad));
+   closeEditor(false);
+  }
+  const video={file:new File([],'original.MP4',{type:'video/mp4'}),edit:null};
+  cur=video;$('filename').value='renamed-video';closeEditor(true);
+  check(uploadName(video)==='renamed-video.avi'&&video.file.name==='original.MP4','video rename keeps the AVI extension and source type');
+  check(uploadName({file:new File([],'my clip.MOV')})==='my_clip.avi','unedited filenames retain upload sanitization');
   const centered=await convert({file,edit:null});
   check(centered.length>0,'unedited photo uses default crop');
   cx.clearRect(0,0,200,100);
@@ -56,6 +75,7 @@ tests = r"""
   queue.push(it,{file:transparent,edit:null,state:'idle',pct:0});
   await $('go').onclick();
   check(requests.length===2&&requests.every(r=>r.url==='/upload'&&r.file.name.endsWith('.jpg')),'batch photos upload with JPEG filenames');
+  check(requests[0].file.name==='holiday.2026.jpg','multipart upload uses saved rename');
   check(queue.length===0&&logEl.textContent.includes('All files uploaded.'),'mixed-media completion wording');
   document.body.replaceChildren();
   const out=document.createElement('pre');out.id='result';out.textContent='PASS '+results.length+' checks\n'+results.join('\n');document.body.appendChild(out);

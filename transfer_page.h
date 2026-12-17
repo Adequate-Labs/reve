@@ -60,6 +60,11 @@ h2{font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
 .log .ok{color:var(--accent-ink)}
 .log .bad{color:var(--danger)}
 #editor{display:none}
+.namelabel{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+.namefield{display:flex;align-items:center;border:1px solid var(--line);border-radius:8px;
+ background:var(--surface);margin-bottom:16px;overflow:hidden}
+#filename{flex:1;min-width:0;border:0;padding:10px 12px;font:inherit;color:var(--ink);background:none}
+#fileext{padding:10px 12px;color:var(--muted);border-left:1px solid var(--line)}
 .stage{position:relative;border-radius:10px;overflow:hidden;background:#20261f;
  touch-action:none;user-select:none}
 #pv,#photo{width:100%;display:block}
@@ -120,6 +125,9 @@ h2{font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
 <div id="editor">
 <section>
  <h2 id="edname">Crop &amp; trim</h2>
+ <label class="namelabel" for="filename">Upload filename</label>
+ <div class="namefield"><input id="filename" type="text" maxlength="100" required aria-describedby="fileext namehint" autocomplete="off" spellcheck="false"><span id="fileext"></span></div>
+ <p class="hint" id="namehint" style="margin:-10px 0 16px">Use letters, numbers, dots, hyphens or underscores. The extension is fixed by the upload format.</p>
  <div class="stage"><video id="pv" muted playsinline loop></video><img id="photo" alt="Photo crop preview" hidden><div id="box"></div></div>
  <p class="hint">Drag the square to set the crop region for the round display.</p>
  <div class="trim">
@@ -146,6 +154,10 @@ async function loadPhoto(file,img=new Image()){
  catch(e){throw new Error('browser cannot decode this photo - try JPEG or PNG')}
  finally{URL.revokeObjectURL(url)}
 }
+const baseName=file=>file.name.replace(/\.[^.]+$/,'').replace(/[^\w.-]/g,'_');
+const uploadExt=file=>isPhoto(file)?'.jpg':'.avi';
+const uploadName=it=>(it.name??baseName(it.file))+uploadExt(it.file);
+const displayName=it=>it.name===undefined?it.file.name:uploadName(it);
 const fmt=n=>n>1e6?(n/1e6).toFixed(1)+' MB':Math.max(1,n>>10)+' KB';
 const logEl=$('log');
 const log=(m,cls,it)=>{$('logwrap').hidden=false;
@@ -204,9 +216,11 @@ function renderQueue(){
   const th=it.thumb||document.createElement('canvas');
   th.className='thumb';if(!it.thumb){th.width=th.height=44}
   const info=document.createElement('div');info.className='info';
-  info.innerHTML=`<div class="nm">${it.file.name}${it.edit?'<span class="tag">edited</span>':''}</div>
+  info.innerHTML=`<div class="nm"></div>
    <div class="meta">${stateText(it)}</div>
    ${(it.state==='conv'||it.state==='up')?`<div class="bar"><i style="width:${it.pct}%"></i></div>`:''}`;
+  const nm=info.querySelector('.nm');nm.textContent=displayName(it);
+  if(it.edit)nm.insertAdjacentHTML('beforeend','<span class="tag">edited</span>');
   const ed=document.createElement('button');ed.className='iconbtn';ed.title='Edit';
   ed.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 20l4.5-1L20 7.5a2.1 2.1 0 0 0-3-3L5.5 16 4 20z"/></svg>';
   ed.onclick=()=>openEditor(it);
@@ -230,6 +244,9 @@ let cropW=0,cropH=0;
 const photo=$('photo');
 async function openEditor(it){
  cur=it;
+ $('filename').value=it.name??baseName(it.file);
+ $('filename').setCustomValidity('');
+ $('fileext').textContent=uploadExt(it.file);
  $('picker').style.display='none';$('editor').style.display='block';
  document.querySelector('.stage').classList.add('loading');
  const still=isPhoto(it.file);
@@ -344,8 +361,15 @@ box.addEventListener('pointermove',e=>{
         Math.min(maxY,Math.max(0,drag.sy+(e.clientY-drag.y)/s)));
 });
 box.addEventListener('pointerup',()=>drag=null);
+$('filename').addEventListener('input',()=>$('filename').setCustomValidity(''));
 function closeEditor(save){
- if(save&&cur)cur.edit={t0:f0*dur,t1:f1*dur,sx:box._sx,sy:box._sy};
+ if(save&&cur){
+  const input=$('filename'),name=input.value.trim();
+  input.setCustomValidity(/^[\w.-]+$/.test(name)&&/[^.]/.test(name)?'':'Enter a filename using letters, numbers, dots, hyphens or underscores.');
+  if(!input.reportValidity())return;
+  cur.name=name;
+  cur.edit={t0:f0*dur,t1:f1*dur,sx:box._sx,sy:box._sy};
+ }
  cur=null;
  $('editor').style.display='none';$('picker').style.display='block';
  pv.pause();pv.removeAttribute('src');pv.load();
@@ -418,7 +442,7 @@ $('go').onclick=async()=>{
  go.disabled=true;
  for(const it of queue){
   const file=it.file;
-  const name=file.name.replace(/\.[^.]+$/,'').replace(/[^\w.-]/g,'_')+(isPhoto(file)?'.jpg':'.avi');
+  const name=uploadName(it);
   it.state='conv';it.pct=0;renderQueue();
   log('Converting '+file.name+' ...',null,it);
   try{
