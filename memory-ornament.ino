@@ -447,11 +447,11 @@ void buttonAction(int i, bool held) {
         selectedSetting = 0;
         editingSens = editingOpt = videoMenu = false;
       }
-    } else selected = (selected + dir + 3) % 3;
+    } else selected = constrain(selected + dir, 0, 2);
   } else if (screen == SETTINGS) {
     if (editingSens) {
       if (held) { saveDialValue(); editingSens = false; }
-      else previewDialValue((editValue - 1 + dir + 10) % 10 + 1);
+      else previewDialValue(editValue + dir);
     } else if (editingOpt) {
       int n = OPT_COUNTS[selectedSetting];
       if (held) {
@@ -466,13 +466,13 @@ void buttonAction(int i, bool held) {
         }
         editingOpt = false;
       }
-      else optSel = (optSel + dir + n) % n;
+      else optSel = constrain(optSel + dir, 0, n - 1);
     } else if (held) {
       if (selectedSetting == 0 || selectedSetting == 4) {
         editingSens = true;
         previewDialValue(selectedSetting == 0 ? setBright : setShakeSens);
       } else { editingOpt = true; optSel = settingValue(selectedSetting); }
-    } else selectedSetting = (selectedSetting + dir + NUM_SETTINGS) % NUM_SETTINGS;
+    } else selectedSetting = constrain(selectedSetting + dir, 0, NUM_SETTINGS - 1);
   } else if (screen == VIDEOS && !videos.empty()) {
     if (videoMenu) {
       if (held) {
@@ -484,11 +484,11 @@ void buttonAction(int i, bool held) {
         } else if (videoDelete(selectedVideo)) {
           selectedVideo = max(0, min(selectedVideo, (int)videos.size() - 1));
         }
-      } else videoActSel = (videoActSel + dir + 2) % 2;
+      } else videoActSel = constrain(videoActSel + dir, 0, 1);
     } else if (held) {
       videoMenu = true;
       videoActSel = 0;
-    } else selectedVideo = (selectedVideo + dir + videos.size()) % videos.size();
+    } else selectedVideo = constrain(selectedVideo + dir, 0, (int)videos.size() - 1);
   } else return;
   if (screen != PLAYBACK) drawMenu();
 }

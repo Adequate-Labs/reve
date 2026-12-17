@@ -12,7 +12,7 @@ The sketch owns settings screens, previews, and persistence in `Preferences`
   module via `motionSetSensitivity()` and it scales awake shake detection
   for Shake to play. It does not control waking.
 - Both dials open at the saved value. Top taps nudge the preview -1 and
-  bottom taps +1, wrapping between 1 and 10; hold top to save, hold
+  bottom taps +1, clamped to 1-10; hold top to save, hold
   bottom to cancel.
 
 `motion.cpp` / `motion.h` own QMI8658 setup; only the implementation includes
