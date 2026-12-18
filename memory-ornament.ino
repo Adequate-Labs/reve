@@ -39,7 +39,8 @@ static bool buttonsReady = false;
 static const uint8_t PWR_ADDRESS = 0x20;
 static const uint8_t PWR_MASK = 1 << 4;
 static const uint32_t DEBOUNCE_MS = 30, HOLD_MS = 400, PWR_OFF_MS = 3000;
-static const int SHUTDOWN_RINGS = 49;   // 4 px per ring: 216 -> ~20 px clear core
+static const int SHUTDOWN_STEPS = 49;   // vignette levels; clear core 216 -> ~20 px
+static const int VIGNETTE_BAND = 28;    // px-wide soft edge of the darkening
 static uint32_t lastActivityMs = 0;
 // ms per SLEEP_OPTS entry; 0 = never sleep
 static const uint32_t SLEEP_MS[] = {30UL*1000, 60UL*1000, 2UL*60*1000, 5UL*60*1000, 15UL*60*1000, 30UL*60*1000, 60UL*60*1000, 24UL*60*60*1000, 0};
@@ -163,34 +164,45 @@ int holdProgress(int i, uint32_t now) {
 }
 
 // While PWR stays held past the select threshold the hardware cuts power at
-// ~PWR_OFF_MS regardless of what the UI wants. Rings of dark dots closing in
-// from the bezel warn that the hold is heading there; release restores the
-// screen. Level = how many 4 px rings are drawn (0 = none).
+// ~PWR_OFF_MS regardless of what the UI wants. A vignette darkening in from
+// the bezel warns that the hold is heading there; release restores the
+// screen. Level = vignette progress (0 = none).
 int shutdownLevel(uint32_t now) {
   const Button &b = buttons[0];
   uint32_t elapsed = now - b.pressedAt;
   if (!b.down || elapsed <= HOLD_MS) return 0;
-  return min((uint32_t)SHUTDOWN_RINGS,
-             (elapsed - HOLD_MS) * SHUTDOWN_RINGS / (PWR_OFF_MS - HOLD_MS));
+  return min((uint32_t)SHUTDOWN_STEPS,
+             (elapsed - HOLD_MS) * SHUTDOWN_STEPS / (PWR_OFF_MS - HOLD_MS));
 }
 
-// One concentric ring of radius-2 dots, spaced to merge like the hold bars.
-void shutdownRing(int radius, uint16_t color) {
-  float step = 190.0f / radius;          // ~3 px spacing along the arc
-  for (float a = 0; a < 360; a += step) {
-    float rad = a * DEG_TO_RAD;
-    ui->fillCircle(lroundf(233 + radius * cosf(rad)),
-                   lroundf(233 + radius * sinf(rad)), 2, color);
+// Copy of the menu pixels, taken when the vignette starts so the fade can
+// blend each pixel toward black instead of repainting the screen every step.
+static uint16_t *menuSnapshot = nullptr;
+
+// Radial fade over the canvas: solid black inside `inner`, a linear ramp
+// across VIGNETTE_BAND px, untouched outside `edge`.
+void drawShutdown(int level) {
+  uint16_t *fb = ui->getFramebuffer();
+  if (!fb || !menuSnapshot) return;
+  int edge = 216 - (216 - 20) * level / SHUTDOWN_STEPS;
+  int inner = edge - VIGNETTE_BAND;
+  for (int y = 233 - 216; y <= 233 + 216; y++) {
+    int dy = y - 233;
+    int dxMax = (int)sqrtf(216 * 216 - dy * dy);
+    for (int x = 233 - dxMax; x <= 233 + dxMax; x++) {
+      int dx = x - 233;
+      int d2 = dx * dx + dy * dy;
+      int idx = y * LCD_WIDTH + x;
+      if (d2 <= inner * inner) { fb[idx] = 0x0000; continue; }
+      int d = (int)sqrtf(d2);
+      if (d > edge) continue;
+      int keep = 255 - (edge - d) * 255 / VIGNETTE_BAND;   // 255 at clear edge
+      uint16_t c = menuSnapshot[idx];
+      fb[idx] = ((((c >> 11) & 31) * keep / 255) << 11)
+              | ((((c >> 5) & 63) * keep / 255) << 5)
+              | ((c & 31) * keep / 255);
+    }
   }
-}
-
-// Draw only the rings added since the last level. The leading edge ring is
-// dark gray so the boundary doesn't jump straight from background to black.
-void drawShutdown(int level, int prevLevel) {
-  if (prevLevel > 0) shutdownRing(216 - 4 * (prevLevel - 1), 0x0000);
-  for (int k = prevLevel + 1; k <= level; k++)
-    shutdownRing(216 - 4 * (k - 1), k == level ? 0x39C7 : 0x0000);
-  if (level == SHUTDOWN_RINGS) ui->fillCircle(233, 233, 25, 0x0000);
 }
 
 // Battery glyph + % centered near the bottom edge, drawn on every menu
@@ -573,8 +585,19 @@ void pollButtons() {
     previousProgress[1] = bottom;
     int level = shutdownLevel(now);
     if (level != prevShutdown) {
-      if (level == 0) drawMenu();        // released: repaint over the rings
-      else { drawShutdown(level, prevShutdown); ui->flush(); }
+      if (level == 0) {                  // released: repaint, drop the snapshot
+        drawMenu();
+        free(menuSnapshot);
+        menuSnapshot = nullptr;
+      } else {
+        if (!menuSnapshot) {
+          menuSnapshot = (uint16_t *)ps_malloc(LCD_WIDTH * LCD_HEIGHT * 2);
+          if (menuSnapshot)
+            memcpy(menuSnapshot, ui->getFramebuffer(), LCD_WIDTH * LCD_HEIGHT * 2);
+        }
+        drawShutdown(level);
+        ui->flush();
+      }
       prevShutdown = level;
     }
     lastFeedback = now;
