@@ -41,7 +41,8 @@ static uint32_t lastActivityMs = 0;
 static const uint32_t SLEEP_MS[] = {30UL*1000, 60UL*1000, 2UL*60*1000, 5UL*60*1000, 15UL*60*1000, 30UL*60*1000, 60UL*60*1000, 24UL*60*60*1000, 0};
 
 void applyBrightness(int value) {
-  gfx->setBrightness(map(value, 1, 10, 0, 255));
+  // Floor at ~10%: 0 switched the backlight fully off and looked dead.
+  gfx->setBrightness(map(value, 1, 10, 26, 255));
 }
 
 void previewDialValue(int value) {
@@ -520,6 +521,15 @@ void setup() {
       setSleep = sleepRaw < 0 ? 5 : constrain(sleepRaw, 0, 8);
     }
     setShakeVideo = constrain(settings.getInt("shakeVideo", 0), 0, 2);
+    // v1 could save brightness low enough to kill the backlight; force a
+    // visible 5 on the first boot of this build, then respect saved values.
+    if (settings.getInt("brightV", 1) == 1) {
+      setBright = 5;
+      settings.end();
+      settings.begin("settings", false);
+      settings.putInt("brightness", setBright);
+      settings.putInt("brightV", 2);
+    }
     settings.end();
   }
   gfx->begin();
