@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Memory Ornament — Boot logo study</title>
+<style>
+  :root{
+    --ivory:#eef0e9; --sage:#aac9a6; --sage-dim:#d5e4d2;
+    --ink:#31402f; --muted:#8b9a88; --bezel:#2e3830; --line:#dfe5da;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ivory);color:var(--ink);
+    font-family:system-ui,"Segoe UI",sans-serif;max-width:1100px;padding:2.5rem 1.5rem 4rem}
+  .eyebrow{font-size:.72rem;letter-spacing:.28em;color:var(--muted);font-weight:600}
+  h1{font-size:2.4rem;margin:.4rem 0 .8rem;font-weight:650}
+  .lede{max-width:60ch;color:#5c6b5a;font-size:.95rem;line-height:1.55}
+  .watch{position:relative;width:340px;height:340px;margin:2rem auto 0}
+  .bezel{position:absolute;inset:0;border-radius:50%;background:var(--bezel);
+    box-shadow:0 12px 30px rgba(50,70,50,.25)}
+  .nub{position:absolute;width:10px;height:26px;background:var(--bezel);border-radius:4px;right:-4px}
+  .nub.top{top:72px}.nub.bot{top:240px}
+  .scr{position:absolute;inset:11px;border-radius:50%;background:#0e1210;overflow:hidden}
+  .scr *{user-select:none}
+  .reve{position:absolute;left:50%;top:50%;font-size:44px;font-weight:500;letter-spacing:.07em;
+    color:#f2f4ee;font-family:"Segoe UI",system-ui,sans-serif;line-height:1;opacity:0;
+    will-change:transform,opacity}
+  .dot{position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;
+    border-radius:50%;background:var(--sage);opacity:0;will-change:transform,opacity}
+  .controls{display:flex;gap:.6rem;justify-content:center;margin-top:1.5rem}
+  .controls button{padding:.45rem 1rem;border-radius:999px;border:1px solid var(--line);
+    background:#fff;font:inherit;font-size:.8rem;font-weight:600;color:var(--ink);cursor:pointer}
+  .controls button.on{background:var(--sage-dim)}
+  .note{font-size:.8rem;color:var(--muted);max-width:56ch;margin:1.5rem auto 0;text-align:center;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="eyebrow">MEMORY ORNAMENT / BOOT LOGO STUDY</div>
+<h1>Dissolve.</h1>
+<p class="lede">A sage dot rises from the bottom edge and fades out as it rises.
+"rêve" starts fading in before the dot is gone, and drifts up the last few
+pixels as if the dot's motion carried into it.</p>
+
+<div class="watch">
+  <div class="bezel"></div>
+  <div class="nub top"></div><div class="nub bot"></div>
+  <div class="scr">
+    <div class="dot" id="dot"></div>
+    <div class="reve" id="reve">rêve</div>
+  </div>
+</div>
+
+<div class="controls">
+  <button id="replay">Replay</button>
+  <button data-speed="1" class="on">1×</button>
+  <button data-speed="0.25">¼× slow-mo</button>
+</div>
+
+<p class="note">Each property has its own single easing curve. None of them
+slows down at an intermediate point, so the motion never stalls. Times are in
+ms and could be used directly in the firmware's frame loop.</p>
+
+<script>
+// ---- timeline (ms) ----
+const RISE_END   = 1000;  // dot travel: bottom edge -> center
+const DOT_FADE_A = 450;   // dot starts dissolving mid-flight...
+const DOT_FADE_B = 900;   // ...and is gone while still moving
+const WORD_A     = 650;   // word starts surfacing while dot is still visible
+const WORD_B     = 1450;
+const HOLD_END   = 3400;  // (loop only) fade out + restart
+const OUT_END    = 3900;
+const LOOP       = 4600;
+
+const START_Y = 150, WORD_DRIFT = 10;
+
+const clamp = x => Math.min(1, Math.max(0, x));
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const easeOutCubic = p => 1 - Math.pow(1 - p, 3);
+const easeOutQuad = p => 1 - (1 - p) * (1 - p);
+const easeInOutSine = p => -(Math.cos(Math.PI * p) - 1) / 2;
+const easeInQuad = p => p * p;
+
+const dot = document.getElementById('dot'), reve = document.getElementById('reve');
+let speed = 1, t0 = performance.now(), last = t0, t = 0;
+
+function frame(now) {
+  t += (now - last) * speed; last = now;
+  const tt = t % LOOP;
+
+  // dot: one continuous decelerating rise; fade + shrink overlap the travel
+  const rise = easeOutQuad(seg(tt, 0, RISE_END));
+  const y = START_Y * (1 - rise);
+  const fadeIn = seg(tt, 0, 120);
+  const fadeOut = easeInQuad(seg(tt, DOT_FADE_A, DOT_FADE_B));
+  const dScale = 1 - 0.45 * fadeOut;
+  dot.style.opacity = fadeIn * (1 - fadeOut);
+  dot.style.transform = `translateY(${y}px) scale(${dScale})`;
+
+  // word: fades in over the end of the dot's travel, inheriting its upward drift
+  const w = easeInOutSine(seg(tt, WORD_A, WORD_B));
+  const drift = WORD_DRIFT * (1 - easeOutCubic(seg(tt, WORD_A, WORD_B)));
+  const out = easeInOutSine(seg(tt, HOLD_END, OUT_END));
+  reve.style.opacity = w * (1 - out);
+  reve.style.transform = `translate(-50%,-50%) translateY(${drift}px)`;
+
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+document.getElementById('replay').onclick = () => { t = 0; };
+document.querySelectorAll('[data-speed]').forEach(b => b.onclick = () => {
+  speed = +b.dataset.speed; t = 0;
+  document.querySelectorAll('[data-speed]').forEach(x => x.classList.toggle('on', x === b));
+});
+</script>
+</body>
+</html>

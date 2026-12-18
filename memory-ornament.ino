@@ -9,6 +9,7 @@
 #include <esp_sleep.h>
 #include <math.h>
 #include "FreeSansBold10pt7b.h"
+#include "boot.h"
 #include "pin_config.h"
 
 Arduino_DataBus *bus = new Arduino_ESP32QSPI(
@@ -553,13 +554,8 @@ bool wakeButtonPressed() {
 
 void setup() {
   Serial.begin(115200);
-  Serial.printf("Wake cause: %d\n", esp_sleep_get_wakeup_cause());
-  uint32_t bootWait = millis() + 2000;
-  while (millis() < bootWait) {   // catch Improv probes sent right after flashing
-    improvPoll();
-    delay(5);
-  }
-  transferSetup({videoJson, videoUploaded, videoRemoved});
+  Serial.printf("Wake cause: %d, reset reason: %d\n",
+                esp_sleep_get_wakeup_cause(), esp_reset_reason());
   Preferences settings;
   if (settings.begin("settings", true)) {
     setBright = constrain(settings.getInt("brightness", 8), 1, 10);
@@ -572,6 +568,15 @@ void setup() {
   gfx->begin();
   applyBrightness(setBright);
   gfx->fillScreen(RGB565_BLACK);
+  // Boot logo only on a cold power-on; flash/crash/deep-sleep resets skip it.
+  // It overlaps the Improv catch window below and polls probes itself.
+  uint32_t bootWait = millis() + 2000;
+  if (esp_reset_reason() == ESP_RST_POWERON) bootLogo(*gfx, improvPoll);
+  while (millis() < bootWait) {   // catch Improv probes sent right after flashing
+    improvPoll();
+    delay(5);
+  }
+  transferSetup({videoJson, videoUploaded, videoRemoved});
   ui = new Arduino_Canvas(LCD_WIDTH, LCD_HEIGHT, gfx);
   if (!ui->begin(GFX_SKIP_OUTPUT_BEGIN)) Serial.println("Canvas alloc failed");
   setupButtons();
