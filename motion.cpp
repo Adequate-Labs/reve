@@ -47,12 +47,22 @@ bool motionShakeDetected() {
   static float avg = 0;
   static uint32_t overSince = 0;
   static uint32_t lastFire = 0;
+  static bool armed = true;
+  if (!motionReady) return false;
   uint32_t now = millis();
   // Deviation must stay over threshold for shakeHoldMs — brief bumps
   // (setting the ornament down, a knee bounce) never qualify.
-  if (!motionReady || now - lastFire < REFRACT_MS) return false;
-  if (!shakeSustained(avg, overSince, shakeHoldMs)) return false;
+  bool sustained = shakeSustained(avg, overSince, shakeHoldMs);
+  // After firing, one physical shake keeps the deviation high for a second
+  // or more. Stay disarmed until a sample reads quiet (overSince cleared to
+  // 0 by shakeSustained), so the same shake can't fire twice.
+  if (!armed) {
+    if (overSince == 0) armed = true;
+    return false;
+  }
+  if (now - lastFire < REFRACT_MS || !sustained) return false;
   overSince = 0;
   lastFire = now;
+  armed = false;
   return true;
 }

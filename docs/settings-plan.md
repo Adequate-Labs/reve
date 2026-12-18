@@ -117,7 +117,9 @@ deviation threshold (5 → 80 mg, 1 → 800 mg) and over-threshold hold
   accelerometer each loop, tracks a slow-moving average magnitude, and
   fires only when the deviation stays over threshold for the full hold
   duration (500 ms refractory), so single jolts and knee bounces don't
-  count. The sketch treats a fired shake as activity (`lastActivityMs`
+  count. After firing it stays disarmed until a sample reads below
+  threshold, so one continuous shake can't fire twice even when the
+  oscillation outlasts the refractory. The sketch treats a fired shake as activity (`lastActivityMs`
   reset) and applies the Shake to play setting during playback.
 
 Tune the mapping on hardware if shakes feel too twitchy or too dead;

@@ -6,5 +6,6 @@ void motionSetup();
 // Higher sensitivity = lower threshold for awake shake detection.
 void motionSetSensitivity(int sens);
 
-// True once per shake (~500 ms refractory). Poll each loop while awake.
+// True once per shake; re-arms only after motion settles below threshold.
+// Poll each loop while awake.
 bool motionShakeDetected();
