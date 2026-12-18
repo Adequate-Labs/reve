@@ -54,12 +54,11 @@ Font: FreeSansBold 10pt bitmap font. Text sizes 1-2. Titles centered, muted.
 - Vertical strip x=390..453 is cleared to COL_BG before redrawing; content
   should keep clear of x > ~388.
 - Shutdown warning: while PWR stays held past the select threshold toward the
-  ~3 s hardware power-off, the screen dims to ~45% (blended from a
-  framebuffer snapshot taken at the threshold) and a countdown ring
-  (r=76, 4 px dots) fills red `0xB2A8` clockwise from 12 o'clock over a
-  `0x630C` track, with "Powering off..." (size 2, y=222) and
-  "release to cancel" (size 1, y=258) centered. Releasing repaints the
-  screen.
+  ~5 s hardware power-off, the screen dims to ~45% (blended from a
+  framebuffer snapshot taken at the threshold; flat `0x2104` over playback,
+  with the video paused) and a countdown ring (r=76, 4 px dots) fills red
+  `0xB2A8` clockwise from 12 o'clock over a `0x630C` track. Releasing
+  repaints the screen or resumes the video.
 
 ## Layout
 

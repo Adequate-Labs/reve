@@ -38,7 +38,7 @@ static int videoActSel = 0;       // cursor inside the submenu
 static bool buttonsReady = false;
 static const uint8_t PWR_ADDRESS = 0x20;
 static const uint8_t PWR_MASK = 1 << 4;
-static const uint32_t DEBOUNCE_MS = 30, HOLD_MS = 400, PWR_OFF_MS = 3000;
+static const uint32_t DEBOUNCE_MS = 30, HOLD_MS = 400, PWR_OFF_MS = 5000;
 static const int SHUTDOWN_STEPS = 49;   // indicator levels over the hold window
 static uint32_t lastActivityMs = 0;
 // ms per SLEEP_OPTS entry; 0 = never sleep
@@ -191,7 +191,7 @@ void drawShutdown(int level) {
             | ((c & 31) * 115 / 255);
     }
   } else {              // playback: video isn't in the canvas, use flat dark
-    memset(fb, 0x10, LCD_WIDTH * LCD_HEIGHT * 2);
+    for (int i = 0; i < LCD_WIDTH * LCD_HEIGHT; i++) fb[i] = 0x2104;
   }
   float fill = -90.0f + 360.0f * level / SHUTDOWN_STEPS;
   for (float a = -90; a < 270; a += 5.3f) {   // ~7 px dot spacing at r=76
@@ -200,8 +200,6 @@ void drawShutdown(int level) {
                    lroundf(233 + 76 * sinf(rad)), 4,
                    a < fill ? 0xB2A8 : 0x630C);
   }
-  menuText("Powering off...", 222, 2, COL_BG);
-  menuText("release to cancel", 258, 1, 0xCEB9);
 }
 
 // Battery glyph + % centered near the bottom edge, drawn on every menu
@@ -589,11 +587,15 @@ void pollButtons() {
     int level = shutdownLevel(now);
     if (level != prevShutdown) {
       if (level == 0) {                  // released: repaint, drop the snapshot
-        if (screen != PLAYBACK) drawMenu();   // playback repaints itself next frame
+        if (screen != PLAYBACK) drawMenu();
+        else videoResume();
         free(menuSnapshot);
         menuSnapshot = nullptr;
       } else {
-        if (screen != PLAYBACK && !menuSnapshot) {
+        // Pause the video before touching the screen or the worker's
+        // frames fight the overlay flush and flicker.
+        if (screen == PLAYBACK) { if (prevShutdown == 0) videoPause(); }
+        else if (!menuSnapshot) {
           menuSnapshot = (uint16_t *)ps_malloc(LCD_WIDTH * LCD_HEIGHT * 2);
           if (menuSnapshot)
             memcpy(menuSnapshot, ui->getFramebuffer(), LCD_WIDTH * LCD_HEIGHT * 2);
