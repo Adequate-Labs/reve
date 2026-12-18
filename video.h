@@ -21,6 +21,7 @@ void videoSlideshow(bool on);   // true: cycle videos at EOF; false: loop one
 bool videoPause();
 void videoResume();
 void videoStop();               // stop the worker and release SD before sleep
+bool videoPrimeFade(const uint16_t *src, int w, int h);  // first frame fades from src (NULL = black)
 String videoJson();
 void videoUploaded(const String &path);
 void videoRemoved(const String &path);

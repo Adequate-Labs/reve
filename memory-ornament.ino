@@ -571,7 +571,8 @@ void setup() {
   // Boot logo only on a cold power-on; flash/crash/deep-sleep resets skip it.
   // It overlaps the Improv catch window below and polls probes itself.
   uint32_t bootWait = millis() + 2000;
-  if (esp_reset_reason() == ESP_RST_POWERON) bootLogo(*gfx, improvPoll);
+  bool logoHeld = esp_reset_reason() == ESP_RST_POWERON;
+  if (logoHeld) bootLogo(*gfx, improvPoll);
   while (millis() < bootWait) {   // catch Improv probes sent right after flashing
     improvPoll();
     delay(5);
@@ -586,6 +587,12 @@ void setup() {
 
   videoSetup(*gfx, improvPoll, transferActive);
   videoSlideshow(setPlayback == 0);
+  if (logoHeld) {
+    // Dip to black: fade the wordmark out, then the first frame fades up
+    // from black via the normal transition path.
+    videoPrimeFade(nullptr, 0, 0);
+    bootFadeOut(*gfx, improvPoll);
+  }
 }
 
 void loop() {

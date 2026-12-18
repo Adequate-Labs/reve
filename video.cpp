@@ -456,6 +456,25 @@ void videoPoll(bool active) {
   if (Serial) Serial.printf("wait+dec %lu  draw %lu\n", t1 - t0, t2 - t1);
 }
 
+// Queue a transition to the current video so its first decoded frame fades
+// in from a source image instead of popping in. src may be NULL to fade up
+// from black.
+bool videoPrimeFade(const uint16_t *src, int w, int h) {
+  if (!playbackReady || !lastBuf || videos.empty()) return false;
+  memset(lastBuf, 0, PIXEL_CAP);
+  if (src) {
+    for (int y = 0; y < h && y < LCD_HEIGHT; y++)
+      memcpy(lastBuf + y * w, src + y * w, min(w, LCD_WIDTH) * 2);
+    lastW = w;
+    lastH = h;
+  } else {
+    lastW = LCD_WIDTH;
+    lastH = LCD_HEIGHT;
+  }
+  requestedVideo = playingVideo;
+  return true;
+}
+
 const std::vector<VideoEntry> &videoEntries() { return videos; }
 int videoCurrent() { return playingVideo; }
 bool videoCanSelect() { return playbackReady && requestedVideo < 0; }
