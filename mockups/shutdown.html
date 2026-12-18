@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Memory Ornament — Shutdown vignette study</title>
+<style>
+  :root{
+    --ivory:#eef0e9; --card:#fbfbf8; --sage:#aac9a6; --sage-dim:#d5e4d2;
+    --ink:#31402f; --muted:#8b9a88; --bezel:#2e3830; --line:#dfe5da;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ivory);color:var(--ink);
+    font-family:system-ui,"Segoe UI",sans-serif;max-width:1100px;padding:2.5rem 1.5rem 4rem}
+  .eyebrow{font-size:.72rem;letter-spacing:.28em;color:var(--muted);font-weight:600}
+  h1{font-size:2.4rem;margin:.4rem 0 .8rem;font-weight:650}
+  .lede{max-width:60ch;color:#5c6b5a;font-size:.95rem;line-height:1.55}
+  .hint{font-size:.85rem;color:var(--muted);margin:1.2rem 0 .4rem}
+  .stage{display:flex;gap:2.5rem;align-items:center;flex-wrap:wrap}
+  /* --- the watch --- */
+  .watch{position:relative;width:340px;height:340px;flex:0 0 auto}
+  .bezel{position:absolute;inset:0;border-radius:50%;background:var(--bezel);
+    box-shadow:0 12px 30px rgba(50,70,50,.25)}
+  .nub{position:absolute;width:10px;height:26px;background:var(--bezel);border-radius:4px;right:-4px}
+  .nub.top{top:72px}.nub.bot{top:240px}
+  .scr{position:absolute;inset:11px;border-radius:50%;background:var(--ivory);overflow:hidden}
+  .scr *{user-select:none}
+  .scr.off{transition:background .3s;background:#111}
+  .title{position:absolute;left:0;right:0;text-align:center;color:var(--muted);
+    font-weight:600;letter-spacing:.02em}
+  .msg{position:absolute;left:40px;right:40px;text-align:center;font-size:13px;font-weight:600}
+  .pill{position:absolute;left:50%;transform:translateX(-50%);width:164px;height:33px;
+    border-radius:17px;background:var(--card);display:flex;align-items:center;
+    justify-content:center;font-size:12px;font-weight:600}
+  .pill.sel{background:var(--sage)}
+  /* hold indicator: curved bar hugging the bezel + thin line glyph (matches firmware) */
+  .holdbar{position:absolute;inset:0;pointer-events:none}
+  .holdbar path{fill:none;stroke-width:5;stroke-linecap:round}
+  .holdbar .bg{stroke:#d1d7cc}
+  .holdbar .fg{stroke:#4f9170}
+  .glyph{position:absolute;width:16px;height:16px;pointer-events:none}
+  .glyph polyline,.glyph line{fill:none;stroke:#37574a;
+    stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+  .vignette{position:absolute;inset:0;border-radius:50%;pointer-events:none}
+  /* test buttons + slider */
+  .tests{display:flex;flex-direction:column;gap:.8rem}
+  .tbtn{width:170px;padding:.7rem 0;border-radius:999px;border:1px solid var(--line);
+    background:#fff;font:inherit;font-size:.85rem;font-weight:600;color:var(--ink);
+    cursor:pointer;position:relative;overflow:hidden}
+  .tbtn small{display:block;font-weight:400;color:var(--muted);font-size:.68rem;margin-top:2px}
+  .tbtn .prog{position:absolute;left:0;top:0;bottom:0;width:0%;background:var(--sage-dim)}
+  .tbtn .prog.over{background:#eccfc7}
+  .tbtn span{position:relative}
+  .ctl{background:#fff;border:1px solid var(--line);border-radius:14px;
+    padding:.9rem 1rem;width:220px}
+  .ctl label{font-size:.78rem;font-weight:600;display:flex;justify-content:space-between}
+  .ctl label output{color:var(--muted);font-weight:400}
+  .ctl input{width:100%;margin-top:.5rem;accent-color:#4f9170}
+  .ctl .desc{font-size:.68rem;color:var(--muted);margin-top:.4rem;line-height:1.4}
+  .note{font-size:.8rem;color:var(--muted);max-width:52ch;margin-top:1rem;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="eyebrow">MEMORY ORNAMENT / INTERACTION STUDY</div>
+<h1>Shutdown vignette.</h1>
+<p class="lede">Holding the top button 0.7&nbsp;s selects; keep holding and the hardware
+cuts power at ~3&nbsp;s. Here a dark vignette creeps in from the bezel edge between those
+two points — the screen literally going dark previews what is about to happen.
+<b>Press and hold the PWR button</b>, release before the end to cancel, or ride it to
+the cutoff. Then tune the strength slider and tell me the number.</p>
+<p class="hint">Hold past 0.7 s = vignette starts · 3 s = off · release = cancel</p>
+
+<section><h2>D · Closing vignette <span class="badge">screen dims inward</span></h2>
+  <div class="stage"><div class="watch" id="wD"></div>
+    <div class="tests">
+      <button class="tbtn" data-k="0"><span>Top · PWR</span><small>hold to select — keep holding</small><i class="prog"></i></button>
+      <div class="ctl">
+        <label>Vignette strength <output id="strOut">2.20</output></label>
+        <input id="strSlider" type="range" min="0.2" max="3.0" step="0.05" value="2.2">
+        <div class="desc">Scales how far the darkness pushes inward and how black
+          it gets at the cutoff. The edge always ramps smoothly.
+          Report the value that feels right.</div>
+      </div>
+    </div></div>
+  <p class="note">On hardware this would be drawn as concentric bezel-hugging
+  fill circles (same dots as the hold bars) stepping inward, or a shrinking
+  clear-region clip — whichever is cheaper on the canvas.</p>
+</section>
+
+<script>
+const HOLD = 700;      // select-hold threshold (ms) — action fires here
+const OFF  = 3000;     // hardware power-off (ms) — approximate, firmware can't see it
+let strength = 1.0;
+
+const slider=document.getElementById('strSlider'), out=document.getElementById('strOut');
+slider.addEventListener('input',()=>{strength=+slider.value;out.textContent=strength.toFixed(2);draw();});
+
+// Curved hold bars + line glyphs, mirroring drawMenuControls().
+const R=147, C=159, ARCLEN=R*25*Math.PI/180;
+const arc=(a0,a1)=>{const pt=a=>`${(C+R*Math.cos(a*Math.PI/180)).toFixed(1)},${(C+R*Math.sin(a*Math.PI/180)).toFixed(1)}`;
+  return `M${pt(a0)} A${R} ${R} 0 0 1 ${pt(a1)}`;};
+function controls(frac){
+  const len=(frac*ARCLEN).toFixed(1);
+  return `<svg class="holdbar" viewBox="0 0 318 318">
+    <path class="bg" d="${arc(-41,-16)}"/><path class="bg" d="${arc(16,41)}"/>
+    <path class="fg" d="${arc(-41,-16)}" stroke-dasharray="${len} ${ARCLEN}"/>
+  </svg>
+  <svg class="glyph" style="left:268px;top:84px" viewBox="0 0 16 16"><polyline points="1,9 6,14 14,3"/></svg>
+  <svg class="glyph" style="left:268px;top:218px" viewBox="0 0 16 16"><polyline points="10,2 3,8 10,14"/><line x1="3" y1="8" x2="14" y2="8"/></svg>`;
+}
+const MENU=['Memories','Settings','Wi-Fi Upload'];
+function menuBase(){
+  let h=`<div class="title" style="top:76px;font-size:13px">Menu</div>`;
+  MENU.forEach((m,i)=>h+=`<div class="pill${i===0?' sel':''}" style="top:${100+i*42}px">${m}</div>`);
+  return h;
+}
+const OFFSCR=`<div class="msg" style="top:150px;color:#5c6b5a">(powered off — release and hold again to reboot)</div>`;
+
+const el=document.getElementById('wD');
+const p={frac:0,over:0,off:false};
+function vignette(){
+  if(p.over<=0) return '';
+  // Smooth radial ramp: a clear core that shrinks + darkens with the hold.
+  // strength pushes the dark edge inward and raises peak alpha.
+  const s=strength;
+  const a=Math.min(.98,p.over*(0.45+0.25*s));          // peak edge darkness
+  const inner=Math.max(0, 62-p.over*(22+18*s));        // % radius still clear
+  const mid=inner+(95-inner)*0.55;                     // soft midpoint of the ramp
+  return `<div class="vignette" style="background:radial-gradient(circle,
+    rgba(8,12,8,0) ${inner.toFixed(1)}%,
+    rgba(8,12,8,${(a*.45).toFixed(2)}) ${mid.toFixed(1)}%,
+    rgba(8,12,8,${a.toFixed(2)}) 100%)"></div>`;
+}
+function draw(){
+  el.innerHTML=`<div class="bezel"></div><div class="nub top"></div><div class="nub bot"></div>
+    <div class="scr${p.off?' off':''}">${p.off?OFFSCR:menuBase()+controls(p.frac)+vignette()}</div>`;
+}
+draw();
+const btn=el.closest('section').querySelector('.tbtn'), prog=btn.querySelector('.prog');
+let t0,raf;
+const tick=()=>{const e=performance.now()-t0;
+  p.frac=Math.min(1,e/HOLD);
+  p.over=Math.max(0,Math.min(1,(e-HOLD)/(OFF-HOLD)));
+  p.off=e>=OFF;
+  prog.style.width=Math.min(100,e/OFF*100)+'%';
+  prog.classList.toggle('over',e>HOLD);
+  draw();
+  if(e<OFF) raf=requestAnimationFrame(tick);};
+btn.addEventListener('pointerdown',e=>{e.preventDefault();
+  if(p.off){p.off=false;p.over=0;p.frac=0;draw();return;}
+  t0=performance.now();tick();});
+const up=()=>{cancelAnimationFrame(raf);prog.style.width='0%';
+  p.off=false;p.over=0;p.frac=0;draw();};
+btn.addEventListener('pointerup',up); btn.addEventListener('pointerleave',up);
+</script>
+</body>
+</html>

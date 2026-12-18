@@ -38,7 +38,8 @@ static int videoActSel = 0;       // cursor inside the submenu
 static bool buttonsReady = false;
 static const uint8_t PWR_ADDRESS = 0x20;
 static const uint8_t PWR_MASK = 1 << 4;
-static const uint32_t DEBOUNCE_MS = 30, HOLD_MS = 400;
+static const uint32_t DEBOUNCE_MS = 30, HOLD_MS = 400, PWR_OFF_MS = 3000;
+static const int SHUTDOWN_RINGS = 49;   // 4 px per ring: 216 -> ~20 px clear core
 static uint32_t lastActivityMs = 0;
 // ms per SLEEP_OPTS entry; 0 = never sleep
 static const uint32_t SLEEP_MS[] = {30UL*1000, 60UL*1000, 2UL*60*1000, 5UL*60*1000, 15UL*60*1000, 30UL*60*1000, 60UL*60*1000, 24UL*60*60*1000, 0};
@@ -159,6 +160,37 @@ int holdProgress(int i, uint32_t now) {
   uint32_t elapsed = now - b.pressedAt;
   if (!hasHoldAction(i) || !b.down || b.handled || elapsed <= 200) return 0;
   return min(25UL, (elapsed - 200) * 25 / (HOLD_MS - 200));
+}
+
+// While PWR stays held past the select threshold the hardware cuts power at
+// ~PWR_OFF_MS regardless of what the UI wants. Rings of dark dots closing in
+// from the bezel warn that the hold is heading there; release restores the
+// screen. Level = how many 4 px rings are drawn (0 = none).
+int shutdownLevel(uint32_t now) {
+  const Button &b = buttons[0];
+  uint32_t elapsed = now - b.pressedAt;
+  if (!b.down || elapsed <= HOLD_MS) return 0;
+  return min((uint32_t)SHUTDOWN_RINGS,
+             (elapsed - HOLD_MS) * SHUTDOWN_RINGS / (PWR_OFF_MS - HOLD_MS));
+}
+
+// One concentric ring of radius-2 dots, spaced to merge like the hold bars.
+void shutdownRing(int radius, uint16_t color) {
+  float step = 190.0f / radius;          // ~3 px spacing along the arc
+  for (float a = 0; a < 360; a += step) {
+    float rad = a * DEG_TO_RAD;
+    ui->fillCircle(lroundf(233 + radius * cosf(rad)),
+                   lroundf(233 + radius * sinf(rad)), 2, color);
+  }
+}
+
+// Draw only the rings added since the last level. The leading edge ring is
+// dark gray so the boundary doesn't jump straight from background to black.
+void drawShutdown(int level, int prevLevel) {
+  if (prevLevel > 0) shutdownRing(216 - 4 * (prevLevel - 1), 0x0000);
+  for (int k = prevLevel + 1; k <= level; k++)
+    shutdownRing(216 - 4 * (k - 1), k == level ? 0x39C7 : 0x0000);
+  if (level == SHUTDOWN_RINGS) ui->fillCircle(233, 233, 25, 0x0000);
 }
 
 // Battery glyph + % centered near the bottom edge, drawn on every menu
@@ -530,6 +562,7 @@ void pollButtons() {
   }
   static uint32_t lastFeedback = 0;
   static int previousProgress[2] = {0, 0};
+  static int prevShutdown = 0;
   if (screen != PLAYBACK && now - lastFeedback >= 20) {
     int top = holdProgress(0, now), bottom = holdProgress(1, now);
     if (top != previousProgress[0] || bottom != previousProgress[1]) {
@@ -538,6 +571,12 @@ void pollButtons() {
     }
     previousProgress[0] = top;
     previousProgress[1] = bottom;
+    int level = shutdownLevel(now);
+    if (level != prevShutdown) {
+      if (level == 0) drawMenu();        // released: repaint over the rings
+      else { drawShutdown(level, prevShutdown); ui->flush(); }
+      prevShutdown = level;
+    }
     lastFeedback = now;
   }
 }

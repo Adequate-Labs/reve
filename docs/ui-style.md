@@ -51,6 +51,11 @@ Font: FreeSansBold 10pt bitmap font. Text sizes 1-2. Titles centered, muted.
     since hold-bottom always goes back
 - Vertical strip x=390..453 is cleared to COL_BG before redrawing; content
   should keep clear of x > ~388.
+- Shutdown warning: while PWR stays held past the select threshold toward the
+  ~3 s hardware power-off, concentric rings of radius-2 dots (4 px apart,
+  ~3 px dot spacing, black `0x0000` with a dark-gray `0x39C7` leading edge)
+  close in from the bezel until only a ~20 px core stays lit. Releasing
+  repaints the screen.
 
 ## Layout
 
