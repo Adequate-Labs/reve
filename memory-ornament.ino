@@ -26,7 +26,7 @@ static int selectedSetting = 0;
 static int setBright = 8;      // 1..10
 static int editValue = 5;
 static int setPlayback = 0;    // 0 Slideshow, 1 Manual
-static int setSleep = 1;       // index into SLEEP_OPTS (default 30 min)
+static int setSleep = 5;       // index into SLEEP_OPTS (default 30 min)
 static int setShakeVideo = 0;  // 0 Random, 1 Next, 2 Off
 static int setShakeSens = 5;   // 1..10
 static bool editingSens = false;
@@ -41,7 +41,7 @@ static const uint8_t PWR_MASK = 1 << 4;
 static const uint32_t DEBOUNCE_MS = 30, HOLD_MS = 400;
 static uint32_t lastActivityMs = 0;
 // ms per SLEEP_OPTS entry; 0 = never sleep
-static const uint32_t SLEEP_MS[] = {30UL*1000, 5UL*60*1000, 30UL*60*1000, 60UL*60*1000, 24UL*60*60*1000, 0};
+static const uint32_t SLEEP_MS[] = {30UL*1000, 60UL*1000, 2UL*60*1000, 5UL*60*1000, 15UL*60*1000, 30UL*60*1000, 60UL*60*1000, 24UL*60*60*1000, 0};
 
 struct Button {
   bool raw = false, down = false, handled = false;
@@ -276,11 +276,11 @@ void drawVideos() {
   ui->flush();
 }
 
-const char *SLEEP_OPTS[] = {"30 sec", "5 min", "30 min", "1 hour", "1 day", "Never"};
+const char *SLEEP_OPTS[] = {"30 sec", "1 min", "2 min", "5 min", "15 min", "30 min", "1 hour", "1 day", "Never"};
 const char *SHAKE_OPTS[] = {"Random", "Next", "Off"};
 const char *PLAY_OPTS[] = {"Slideshow", "Manual"};
 const char **OPT_LISTS[] = {NULL, PLAY_OPTS, SLEEP_OPTS, SHAKE_OPTS, NULL};
-const int OPT_COUNTS[] = {0, 2, 6, 3, 0};
+const int OPT_COUNTS[] = {0, 2, 9, 3, 0};
 
 int settingValue(int i) {
   switch (i) {
@@ -561,7 +561,18 @@ void setup() {
     setBright = constrain(settings.getInt("brightness", 8), 1, 10);
     setShakeSens = constrain(settings.getInt("shakeSens", 5), 1, 10);
     setPlayback = constrain(settings.getInt("playback", 0), 0, 1);
-    setSleep = constrain(settings.getInt("sleep", 2), 0, 5);
+    int sleepRaw = settings.getInt("sleep", -1);
+    // v1 stored the old 6-option index; remap it once so saved choices keep meaning
+    if (settings.getInt("sleepV", 1) == 1) {
+      const int remap[] = {0, 3, 5, 6, 7, 8};
+      setSleep = sleepRaw < 0 ? 5 : remap[constrain(sleepRaw, 0, 5)];
+      settings.end();
+      settings.begin("settings", false);
+      settings.putInt("sleep", setSleep);
+      settings.putInt("sleepV", 2);
+    } else {
+      setSleep = sleepRaw < 0 ? 5 : constrain(sleepRaw, 0, 8);
+    }
     setShakeVideo = constrain(settings.getInt("shakeVideo", 0), 0, 2);
     settings.end();
   }
@@ -619,7 +630,7 @@ void loop() {
       }
     }
   }
-  uint32_t limit = SLEEP_MS[constrain(setSleep, 0, 5)];
+  uint32_t limit = SLEEP_MS[constrain(setSleep, 0, 8)];
   if (limit && millis() - lastActivityMs >= limit) {
     gfx->displayOff();
     powerSleep(wakeButtonPressed);

@@ -1,15 +1,19 @@
 # TODO
 
 Feature ideas for the memory ornament, in no set order.
+- [x] Add boot animation / logo
+- [x] Add more auto sleep options (1m, 2m)
 - [x] Add cooldown between cycling videos with Shake To Play
-- [ ] Photo support
-- [ ] Video cropping and clipping
+- [x] Photo support — upload/crop, mixed slideshow (15 seconds per photo), shake to play
+- [x] Video cropping and clipping
 - [ ] Fade transition Enable/Disable (Default: Disabled)
-- [ ] Add "Uploads complete" message after all uploads are finished
+- [x] Add "Uploads complete" message after all uploads are finished
+- [ ] Smoother fade / dissolve transitions between media
 
 Bug Fixes
-- [ ] Diagnose black screen/freeze after upload
-- [ ] Diagnose fail to fetch errors in upload tool
+- [ ] Black screen/freeze after upload
+- [ ] Fail to fetch errors in upload tool
+- [ ] Extra shake detected at high sensitivity
 
 Done
 - [x] Video deletion — hold a video card, pick Delete

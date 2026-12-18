@@ -152,7 +152,7 @@ a 0.7-second hold acts.</p>
 
 <script>
 const HOLD = 700;
-const SLEEP = ['5 min','30 min','1 hour','1 day','Never'];
+const SLEEP = ['30 sec','1 min','2 min','5 min','15 min','30 min','1 hour','1 day','Never'];
 const SHAKE = ['Random','Next','Off'];
 const SETTINGS = [
   {label:'Brightness',  slider:true,                   get:s=>s.bright,   set:(s,v)=>s.bright=Math.min(10,Math.max(1,v))},
@@ -164,7 +164,7 @@ const SETTINGS = [
 const MENU = ['Videos','Settings','Wi-Fi Upload'];
 
 function newState(start){ return {scr:start, sel:0, menuSel:1, editing:false, dial:0, optSel:0,
-  bright:8, playback:0, sleep:1, shake:0, sens:5}; }
+  bright:8, playback:0, sleep:5, shake:0, sens:5}; }
 
 // Curved hold bars + line glyphs, mirroring drawMenuControls(): the firmware's
 // radius-2 dots at 0.5deg spacing visually merge into a continuous arc bar on
