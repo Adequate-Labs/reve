@@ -7,7 +7,9 @@ firmware drawing code changes; HTML mockups in `mockups/` should follow it.
 ## Buttons and navigation
 
 In the intended orientation, top is **PWR** and bottom is **BOOT**.
-Top press opens the menu; taps navigate up (top) and down (bottom,
+On the video screen a PWR tap opens the menu (a hold heads toward
+power-off instead, showing the shutdown warning without entering the
+menu). In menus, taps navigate up (top) and down (bottom,
 clamping at the ends). Hold top for 400 ms to select/enter; hold bottom to go
 back or cancel an open editor. Release PWR after the action: its
 hardware long-hold power-off behavior still applies.
@@ -52,10 +54,12 @@ Font: FreeSansBold 10pt bitmap font. Text sizes 1-2. Titles centered, muted.
 - Vertical strip x=390..453 is cleared to COL_BG before redrawing; content
   should keep clear of x > ~388.
 - Shutdown warning: while PWR stays held past the select threshold toward the
-  ~3 s hardware power-off, a vignette darkens in from the bezel — solid black
-  inside, a linear ~28 px blend ramp at the edge — until only a ~20 px core
-  stays lit. Blended against a framebuffer snapshot taken when the hold
-  passes the threshold; releasing repaints the screen.
+  ~3 s hardware power-off, the screen dims to ~45% (blended from a
+  framebuffer snapshot taken at the threshold) and a countdown ring
+  (r=76, 4 px dots) fills red `0xB2A8` clockwise from 12 o'clock over a
+  `0x630C` track, with "Powering off..." (size 2, y=222) and
+  "release to cancel" (size 1, y=258) centered. Releasing repaints the
+  screen.
 
 ## Layout
 

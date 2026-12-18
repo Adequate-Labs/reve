@@ -39,8 +39,7 @@ static bool buttonsReady = false;
 static const uint8_t PWR_ADDRESS = 0x20;
 static const uint8_t PWR_MASK = 1 << 4;
 static const uint32_t DEBOUNCE_MS = 30, HOLD_MS = 400, PWR_OFF_MS = 3000;
-static const int SHUTDOWN_STEPS = 49;   // vignette levels; clear core 216 -> ~20 px
-static const int VIGNETTE_BAND = 28;    // px-wide soft edge of the darkening
+static const int SHUTDOWN_STEPS = 49;   // indicator levels over the hold window
 static uint32_t lastActivityMs = 0;
 // ms per SLEEP_OPTS entry; 0 = never sleep
 static const uint32_t SLEEP_MS[] = {30UL*1000, 60UL*1000, 2UL*60*1000, 5UL*60*1000, 15UL*60*1000, 30UL*60*1000, 60UL*60*1000, 24UL*60*60*1000, 0};
@@ -164,9 +163,9 @@ int holdProgress(int i, uint32_t now) {
 }
 
 // While PWR stays held past the select threshold the hardware cuts power at
-// ~PWR_OFF_MS regardless of what the UI wants. A vignette darkening in from
-// the bezel warns that the hold is heading there; release restores the
-// screen. Level = vignette progress (0 = none).
+// ~PWR_OFF_MS regardless of what the UI wants. A dim overlay with a red
+// countdown ring warns that the hold is heading there; release restores the
+// screen. Level = indicator progress (0 = none).
 int shutdownLevel(uint32_t now) {
   const Button &b = buttons[0];
   uint32_t elapsed = now - b.pressedAt;
@@ -175,34 +174,34 @@ int shutdownLevel(uint32_t now) {
              (elapsed - HOLD_MS) * SHUTDOWN_STEPS / (PWR_OFF_MS - HOLD_MS));
 }
 
-// Copy of the menu pixels, taken when the vignette starts so the fade can
-// blend each pixel toward black instead of repainting the screen every step.
+// Copy of the menu pixels, taken when the indicator starts so the dim
+// overlay can darken them without repainting the screen every step.
 static uint16_t *menuSnapshot = nullptr;
 
-// Radial fade over the canvas: solid black inside `inner`, a linear ramp
-// across VIGNETTE_BAND px, untouched outside `edge`.
+// Dim the whole screen to ~45%, then draw the countdown ring: a full dim
+// track filled red clockwise from 12 o'clock as the cutoff approaches.
 void drawShutdown(int level) {
   uint16_t *fb = ui->getFramebuffer();
-  if (!fb || !menuSnapshot) return;
-  int edge = 216 - (216 - 20) * level / SHUTDOWN_STEPS;
-  int inner = edge - VIGNETTE_BAND;
-  for (int y = 233 - 216; y <= 233 + 216; y++) {
-    int dy = y - 233;
-    int dxMax = (int)sqrtf(216 * 216 - dy * dy);
-    for (int x = 233 - dxMax; x <= 233 + dxMax; x++) {
-      int dx = x - 233;
-      int d2 = dx * dx + dy * dy;
-      int idx = y * LCD_WIDTH + x;
-      if (d2 <= inner * inner) { fb[idx] = 0x0000; continue; }
-      int d = (int)sqrtf(d2);
-      if (d > edge) continue;
-      int keep = 255 - (edge - d) * 255 / VIGNETTE_BAND;   // 255 at clear edge
-      uint16_t c = menuSnapshot[idx];
-      fb[idx] = ((((c >> 11) & 31) * keep / 255) << 11)
-              | ((((c >> 5) & 63) * keep / 255) << 5)
-              | ((c & 31) * keep / 255);
+  if (!fb) return;
+  if (menuSnapshot) {   // dim the snapshot to ~45%
+    for (int i = 0; i < LCD_WIDTH * LCD_HEIGHT; i++) {
+      uint16_t c = menuSnapshot[i];
+      fb[i] = ((((c >> 11) & 31) * 115 / 255) << 11)
+            | ((((c >> 5) & 63) * 115 / 255) << 5)
+            | ((c & 31) * 115 / 255);
     }
+  } else {              // playback: video isn't in the canvas, use flat dark
+    memset(fb, 0x10, LCD_WIDTH * LCD_HEIGHT * 2);
   }
+  float fill = -90.0f + 360.0f * level / SHUTDOWN_STEPS;
+  for (float a = -90; a < 270; a += 5.3f) {   // ~7 px dot spacing at r=76
+    float rad = a * DEG_TO_RAD;
+    ui->fillCircle(lroundf(233 + 76 * cosf(rad)),
+                   lroundf(233 + 76 * sinf(rad)), 4,
+                   a < fill ? 0xB2A8 : 0x630C);
+  }
+  menuText("Powering off...", 222, 2, COL_BG);
+  menuText("release to cancel", 258, 1, 0xCEB9);
 }
 
 // Battery glyph + % centered near the bottom edge, drawn on every menu
@@ -559,38 +558,42 @@ void pollButtons() {
       if (b.down) {
         b.pressedAt = now;
         b.handled = false;
+      } else if (!b.handled) {
+        // On the video screen only a PWR tap opens the menu; a hold heads
+        // toward power-off instead, so it must not open the menu first.
         if (i == 0 && screen == PLAYBACK) {
           screen = MENU;
           selected = 0;
-          b.handled = true;
           drawMenu();
-        }
-      } else if (!b.handled) buttonAction(i, now - b.pressedAt >= HOLD_MS);
+        } else buttonAction(i, now - b.pressedAt >= HOLD_MS);
+      }
     }
     if (b.down && !b.handled && now - b.pressedAt >= HOLD_MS) {
       b.handled = true;
-      buttonAction(i, true);
+      if (screen != PLAYBACK) buttonAction(i, true);
     }
   }
   static uint32_t lastFeedback = 0;
   static int previousProgress[2] = {0, 0};
   static int prevShutdown = 0;
-  if (screen != PLAYBACK && now - lastFeedback >= 20) {
-    int top = holdProgress(0, now), bottom = holdProgress(1, now);
-    if (top != previousProgress[0] || bottom != previousProgress[1]) {
-      drawMenuControls();
-      ui->flush();
+  if (now - lastFeedback >= 20) {
+    if (screen != PLAYBACK) {
+      int top = holdProgress(0, now), bottom = holdProgress(1, now);
+      if (top != previousProgress[0] || bottom != previousProgress[1]) {
+        drawMenuControls();
+        ui->flush();
+      }
+      previousProgress[0] = top;
+      previousProgress[1] = bottom;
     }
-    previousProgress[0] = top;
-    previousProgress[1] = bottom;
     int level = shutdownLevel(now);
     if (level != prevShutdown) {
       if (level == 0) {                  // released: repaint, drop the snapshot
-        drawMenu();
+        if (screen != PLAYBACK) drawMenu();   // playback repaints itself next frame
         free(menuSnapshot);
         menuSnapshot = nullptr;
       } else {
-        if (!menuSnapshot) {
+        if (screen != PLAYBACK && !menuSnapshot) {
           menuSnapshot = (uint16_t *)ps_malloc(LCD_WIDTH * LCD_HEIGHT * 2);
           if (menuSnapshot)
             memcpy(menuSnapshot, ui->getFramebuffer(), LCD_WIDTH * LCD_HEIGHT * 2);
