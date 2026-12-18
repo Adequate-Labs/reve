@@ -8,8 +8,8 @@ firmware drawing code changes; HTML mockups in `mockups/` should follow it.
 
 In the intended orientation, top is **PWR** and bottom is **BOOT**.
 On the video screen a PWR tap opens the menu (a hold heads toward
-power-off instead, showing the shutdown warning without entering the
-menu). In menus, taps navigate up (top) and down (bottom,
+power-off instead, so it must not open the menu first). In menus, taps
+navigate up (top) and down (bottom,
 clamping at the ends). Hold top for 400 ms to select/enter; hold bottom to go
 back or cancel an open editor. Release PWR after the action: its
 hardware long-hold power-off behavior still applies.
@@ -53,12 +53,7 @@ Font: FreeSansBold 10pt bitmap font. Text sizes 1-2. Titles centered, muted.
     since hold-bottom always goes back
 - Vertical strip x=390..453 is cleared to COL_BG before redrawing; content
   should keep clear of x > ~388.
-- Shutdown warning: while PWR stays held past the select threshold toward the
-  ~5 s hardware power-off, the screen dims to ~45% (blended from a
-  framebuffer snapshot taken at the threshold; flat `0x2104` over playback,
-  with the video paused) and a countdown ring (r=76, 4 px dots) fills red
-  `0xB2A8` clockwise from 12 o'clock over a `0x630C` track. Releasing
-  repaints the screen or resumes the video.
+
 
 ## Layout
 
