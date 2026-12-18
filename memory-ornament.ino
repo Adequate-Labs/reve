@@ -10,6 +10,7 @@
 #include <math.h>
 #include "FreeSansBold10pt7b.h"
 #include "boot.h"
+#include "buttons.h"
 #include "pin_config.h"
 
 Arduino_DataBus *bus = new Arduino_ESP32QSPI(
@@ -35,19 +36,9 @@ static int optSel = 0;            // cursor inside enum submenu
 static int selectedVideo = 0;
 static bool videoMenu = false;    // Play/Delete submenu open on the Videos screen
 static int videoActSel = 0;       // cursor inside the submenu
-static bool buttonsReady = false;
-static const uint8_t PWR_ADDRESS = 0x20;
-static const uint8_t PWR_MASK = 1 << 4;
-static const uint32_t DEBOUNCE_MS = 30, HOLD_MS = 400;
 static uint32_t lastActivityMs = 0;
 // ms per SLEEP_OPTS entry; 0 = never sleep
 static const uint32_t SLEEP_MS[] = {30UL*1000, 60UL*1000, 2UL*60*1000, 5UL*60*1000, 15UL*60*1000, 30UL*60*1000, 60UL*60*1000, 24UL*60*60*1000, 0};
-
-struct Button {
-  bool raw = false, down = false, handled = false;
-  uint32_t changedAt = 0, pressedAt = 0;
-};
-static Button buttons[2];
 
 void applyBrightness(int value) {
   gfx->setBrightness(map(value, 1, 10, 0, 255));
@@ -76,33 +67,6 @@ void saveDialValue() {
     } else Serial.println("Could not save dial setting");
   }
   settings.end();
-}
-
-int readExpander(uint8_t reg) {
-  Wire.beginTransmission(PWR_ADDRESS);
-  Wire.write(reg);
-  if (Wire.endTransmission(false) != 0) return -1;
-  if (Wire.requestFrom(PWR_ADDRESS, (uint8_t)1) != 1) return -1;
-  return Wire.read();
-}
-
-bool writeExpander(uint8_t reg, uint8_t value) {
-  Wire.beginTransmission(PWR_ADDRESS);
-  Wire.write(reg);
-  Wire.write(value);
-  return Wire.endTransmission() == 0;
-}
-
-void setupButtons() {
-  pinMode(0, INPUT_PULLUP);
-  Wire.begin(IIC_SDA, IIC_SCL);
-  Wire.setTimeOut(20);
-  int config = readExpander(3);
-  int polarity = readExpander(2);
-  buttonsReady = config >= 0 && polarity >= 0
-    && writeExpander(3, config | PWR_MASK)
-    && writeExpander(2, polarity & ~PWR_MASK);
-  if (!buttonsReady) Serial.println("Button setup failed - check I2C expander");
 }
 
 // Draw text centered horizontally, with y as the vertical center.
@@ -154,11 +118,10 @@ bool hasHoldAction(int i) {
     (screen == VIDEOS && !videoEntries().empty() && videoCanSelect());
 }
 
+// Ring progress toward a hold: the module does the timing math, the
+// hasHoldAction screen gate stays here.
 int holdProgress(int i, uint32_t now) {
-  const Button &b = buttons[i];
-  uint32_t elapsed = now - b.pressedAt;
-  if (!hasHoldAction(i) || !b.down || b.handled || elapsed <= 200) return 0;
-  return min(25UL, (elapsed - 200) * 25 / (HOLD_MS - 200));
+  return hasHoldAction(i) ? buttonsHoldProgress(i, now) : 0;
 }
 
 // Battery glyph + % centered near the bottom edge, drawn on every menu
@@ -495,40 +458,27 @@ void buttonAction(int i, bool held) {
 }
 
 void pollButtons() {
-  static uint32_t lastPoll = 0;
+  ButtonEvent events[2];
+  buttonsPoll(events);
   uint32_t now = millis();
-  if (!buttonsReady || now - lastPoll < 10) return;
-  lastPoll = now;
-  int input = readExpander(0);
-  if (input < 0) return;
-  bool pressed[] = {bool(input & PWR_MASK), digitalRead(0) == LOW};
   for (int i = 0; i < 2; i++) {
-    Button &b = buttons[i];
-    if (pressed[i] != b.raw) {
-      b.raw = pressed[i];
-      b.changedAt = now;
-    }
-    if (now - b.changedAt < DEBOUNCE_MS) continue;
-    if (b.down != b.raw) {
-      b.down = b.raw;
-      lastActivityMs = now;
-      if (b.down) {
-        b.pressedAt = now;
-        b.handled = false;
-      } else if (!b.handled) {
-        // On the video screen only a PWR tap opens the menu; a hold heads
-        // toward power-off instead, so it must not open the menu first.
-        if (i == 0 && screen == PLAYBACK) {
-          screen = MENU;
-          selected = 0;
-          drawMenu();
-        } else buttonAction(i, now - b.pressedAt >= HOLD_MS);
-      }
-    }
-    if (b.down && !b.handled && now - b.pressedAt >= HOLD_MS) {
-      b.handled = true;
+    if (events[i] == BTN_NONE) continue;
+    lastActivityMs = now;
+    if (events[i] == BTN_TAP) {
+      // On the video screen only a PWR tap opens the menu; a hold heads
+      // toward power-off instead, so it must not open the menu first.
+      if (i == 0 && screen == PLAYBACK) {
+        screen = MENU;
+        selected = 0;
+        drawMenu();
+      } else buttonAction(i, false);
+    } else if (events[i] == BTN_HOLD) {
+      // The module always reports Hold at the threshold; on the video
+      // screen the caller swallows it — holding top there heads toward
+      // hardware power-off (ADR-0006) and must not trigger a menu action.
       if (screen != PLAYBACK) buttonAction(i, true);
     }
+    // BTN_PRESSED / BTN_RELEASED carry no action of their own.
   }
   static uint32_t lastFeedback = 0;
   static int previousProgress[2] = {0, 0};
@@ -546,12 +496,6 @@ void pollButtons() {
 
 bool transferActive() {
   return screen == TRANSFER;
-}
-
-bool wakeButtonPressed() {
-  if (digitalRead(0) == LOW) return true;
-  int input = readExpander(0);
-  return input >= 0 && (input & PWR_MASK);
 }
 
 void setup() {
@@ -593,7 +537,7 @@ void setup() {
   transferSetup({videoJson, videoUploaded, videoRemoved});
   ui = new Arduino_Canvas(LCD_WIDTH, LCD_HEIGHT, gfx);
   if (!ui->begin(GFX_SKIP_OUTPUT_BEGIN)) Serial.println("Canvas alloc failed");
-  setupButtons();
+  buttonsSetup();
   powerSetup();
   motionSetup();
   motionSetSensitivity(setShakeSens);
@@ -635,11 +579,11 @@ void loop() {
   uint32_t limit = SLEEP_MS[constrain(setSleep, 0, 8)];
   if (limit && millis() - lastActivityMs >= limit) {
     gfx->displayOff();
-    powerSleep(wakeButtonPressed);
+    powerSleep(buttonsAnyDown);
     gfx->displayOn();
     applyBrightness(setBright);
-    while (wakeButtonPressed()) delay(5);
-    for (auto &button : buttons) button = {};
+    while (buttonsAnyDown()) delay(5);
+    buttonsReset();
     lastActivityMs = millis();
   }
   videoPoll(screen == PLAYBACK);

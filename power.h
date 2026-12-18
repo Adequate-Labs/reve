@@ -1,6 +1,6 @@
 #pragma once
 
-// Call once in setup() after Wire is up (setupButtons). Brings up the
+// Call once in setup() after Wire is up (buttonsSetup). Brings up the
 // AXP2101 power-management chip so the battery readings below work.
 void powerSetup();
 

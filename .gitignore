@@ -4,3 +4,6 @@
 
 # Accidental artifact
 nul
+
+# Host test binaries
+test/*.exe
