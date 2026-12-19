@@ -88,16 +88,36 @@ bool writeExpander(uint8_t reg, uint8_t value) {
   return Wire.endTransmission() == 0;
 }
 
-void buttonsSetup() {
-  pinMode(0, INPUT_PULLUP);
-  Wire.begin(IIC_SDA, IIC_SCL);
-  Wire.setTimeOut(20);
+static bool expanderInit() {
   int config = readExpander(3);
   int polarity = readExpander(2);
   expanderReady = config >= 0 && polarity >= 0
     && writeExpander(3, config | PWR_MASK)
     && writeExpander(2, polarity & ~PWR_MASK);
-  if (!expanderReady) Serial.println("Button setup failed - check I2C expander");
+  return expanderReady;
+}
+
+void buttonsSetup() {
+  pinMode(0, INPUT_PULLUP);
+  Wire.begin(IIC_SDA, IIC_SCL);
+  Wire.setTimeOut(20);
+  if (!expanderInit()) Serial.println("Button setup failed - check I2C expander");
+}
+
+// Read the expander input register, or -1 on failure. A failed read
+// triggers one bus+expander re-init (the I2C state can degrade across
+// light-sleep cycles), rate-limited to once a second so a dead expander
+// doesn't spam the bus.
+static int expanderRead() {
+  static uint32_t lastRecover = 0;
+  if (!expanderReady) expanderInit();
+  int input = expanderReady ? readExpander(0) : -1;
+  if (input < 0 && millis() - lastRecover >= 1000) {
+    lastRecover = millis();
+    Wire.begin(IIC_SDA, IIC_SCL);
+    if (expanderInit()) input = readExpander(0);
+  }
+  return input;
 }
 
 // Fills out[0]/out[1] with this poll's event per button (BTN_NONE when
@@ -110,12 +130,8 @@ void buttonsPoll(ButtonEvent out[2]) {
   out[0] = out[1] = BTN_NONE;
   if (now - lastPoll < 10) return;
   lastPoll = now;
-  bool top = false;
-  if (expanderReady) {
-    int input = readExpander(0);
-    if (input >= 0) top = input & PWR_MASK;
-  }
-  out[0] = buttonsUpdate(0, top, now);
+  int input = expanderRead();
+  out[0] = buttonsUpdate(0, input >= 0 && (input & PWR_MASK), now);
   out[1] = buttonsUpdate(1, digitalRead(0) == LOW, now);
 }
 
@@ -123,8 +139,7 @@ void buttonsPoll(ButtonEvent out[2]) {
 // physically held. A dead expander still leaves GPIO0 checked.
 bool buttonsAnyDown() {
   if (digitalRead(0) == LOW) return true;
-  if (!expanderReady) return false;
-  int input = readExpander(0);
+  int input = expanderRead();
   return input >= 0 && (input & PWR_MASK);
 }
 
