@@ -66,3 +66,22 @@ not where you left off.
 Waking the display resets the 3-day countdown; the brief timer checks do
 not. Total unattended battery life needs remeasurement with the
 timer-assisted light-sleep mode.
+
+## Open question: top-button wake after long sleep
+
+Observed 2026-12-18: after ~1 h asleep only the bottom button woke the
+device (it is a real GPIO wake source; the top button can only be caught
+by the 300 ms timer checks). Suspects, in order:
+
+1. I2C bus or expander state degrading across many light-sleep cycles —
+  `expanderRead()` in `buttons.cpp` now re-inits Wire + the expander once
+  a second on a failed read.
+2. Quick taps falling inside the check window — `TOP_CHECK_US` shortened
+  500 ms → 300 ms; a wake still needs a ~1 s press-and-hold, and holding
+  too long risks the hardware power-cut (ADR-0006).
+
+If the top button still fails after these fixes: serial-log the
+`expanderRead()` result during a wake attempt, and re-measure the light-
+sleep current at 300 ms (last figures: 6.2 mA @ 500 ms, ~7 mA @ 200 ms).
+A dead USB-serial port is not conclusive — the port can enumerate while
+the ESP32 is off.
