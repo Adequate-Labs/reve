@@ -13,7 +13,7 @@ USB power.
 | --- | --- | --- |
 | Playing a video | 82 mA | ~13 hours |
 | Sitting in a menu | ~50 mA | ~22 hours |
-| Asleep (light sleep, 500 ms button checks) | 6.2 mA from USB, no battery attached | Not yet measured |
+| Asleep (light sleep, 300 ms button checks) | Not yet measured (was 6.2 mA at 500 ms) | Not yet measured |
 | Deep sleep (fully off) | ~1 mA or less | ~5 weeks or more |
 
 ## Measured sleep currents
@@ -26,7 +26,7 @@ and not verified averages):
 | Fully awake polling (earlier design) | 226 mA |
 | Light sleep, 20 ms button checks | 11 mA (earlier run read 56 mA; difference unexplained) |
 | Light sleep, 200 ms checks | ~7 mA |
-| Light sleep, 500 ms checks (current setting) | 6.2 mA |
+| Light sleep, 500 ms checks | 6.2 mA |
 | Light sleep, 2 s checks | 5.9 mA |
 | Chip deep sleep, bottom-button wake only, peripherals unchanged | 4.0 mA |
 
@@ -36,7 +36,7 @@ instant resume, and adds multi-second boot latency. The board offers no
 route from the expander's interrupt output to an ESP32 GPIO, so periodic
 checks are the only way to wake on the top button while preserving state.
 
-**Current setting:** 500 ms checks (`TOP_CHECK_US` in `power.cpp`). The
+**Current setting:** 300 ms checks (`TOP_CHECK_US` in `power.cpp`). The
 bottom button still wakes instantly on its edge; a top-button wake needs
 the press to overlap a check, i.e. a short press-and-hold rather than a
 quick tap.
@@ -49,10 +49,10 @@ power; darker videos and lower brightness last longer.
 **Asleep** — after the Auto sleep timeout (Settings → Auto sleep), the
 screen turns off and playback pauses. A quick tap of either button wakes it
 up — the bottom button with a quick tap, the top button with a short
-press-and-hold (it is only checked every 500 ms). Shaking does not wake it.
+press-and-hold (it is only checked every 300 ms). Shaking does not wake it.
 The video worker is blocked and both processor cores enter ESP32 light
 sleep, retaining memory so playback resumes instantly. The bottom button
-wakes the processor directly. A timer wakes it every 500 ms to briefly
+wakes the processor directly. A timer wakes it every 300 ms to briefly
 check the top button through its I/O expander, then sleep again if neither
 button is pressed. The published board pin mapping does not provide an
 ESP32 GPIO for the expander's interrupt output.

@@ -13,7 +13,7 @@
 static const uint32_t ESCALATE_MS = 3UL * 24 * 3600 * 1000;
 // How often light sleep wakes briefly to check the expander (top button).
 // Longer = lower sleep current but slower/missed quick taps.
-static const uint32_t TOP_CHECK_US = 500000;
+static const uint32_t TOP_CHECK_US = 300000;
 
 static XPowersPMU pmu;
 static bool pmuReady = false;
