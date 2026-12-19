@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Memory Ornament: transfer page redesign</title>
+<style>
+  :root{
+    /* palette carried over from the watch mockups: ivory ground, ink text,
+       one sage accent used only for actions and focus */
+    --bg:#eef0e9; --surface:#fbfbf8; --ink:#2b352b; --muted:#7d8a7a;
+    --line:#dfe3d8; --accent:#5f8a6f; --accent-ink:#3c5a46; --danger:#b2543f;
+    --radius:10px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:system-ui,"Segoe UI",sans-serif;font-size:15px;line-height:1.5}
+  .page{max-width:720px;margin:0 auto;padding:32px 24px 64px}
+
+  /* header */
+  header{display:flex;align-items:baseline;justify-content:space-between;
+    padding-bottom:24px;border-bottom:1px solid var(--line)}
+  .wordmark{font-size:17px;font-weight:600;letter-spacing:-.01em}
+  .status{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--accent)}
+  .dot.off{background:#c3cabc}
+  .status button{background:none;border:none;padding:0;font:inherit;color:var(--accent-ink);
+    cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+
+  section{margin-top:32px}
+  h2{font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
+    color:var(--muted);margin:0 0 12px}
+  .hint{font-size:13px;color:var(--muted);margin:6px 0 0}
+
+  /* drop zone */
+  .drop{border:1px dashed #b9c2b2;border-radius:var(--radius);background:var(--surface);
+    padding:40px 24px;text-align:center;cursor:pointer;transition:border-color .15s}
+  .drop:hover,.drop.over{border-color:var(--accent)}
+  .drop .t1{font-size:15px;font-weight:600}
+  .drop .t2{font-size:13px;color:var(--muted);margin-top:4px}
+  .drop svg{display:block;margin:0 auto 12px;color:var(--muted)}
+
+  /* queue */
+  .queue{border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);
+    overflow:hidden}
+  .qrow{display:flex;align-items:center;gap:12px;padding:10px 16px}
+  .qrow+.qrow{border-top:1px solid var(--line)}
+  .qrow .thumb{width:44px;height:44px;border-radius:6px;flex:0 0 auto;object-fit:cover;
+    background:#3a4438}
+  .qrow .nm{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;
+    white-space:nowrap}
+  .qrow .meta{font-size:12px;color:var(--muted)}
+  .qrow .info{flex:1;min-width:0}
+  .tag{font-size:11px;font-weight:600;color:var(--accent-ink);background:#dfe8dc;
+    border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:1px}
+  .iconbtn{background:none;border:none;padding:6px;color:var(--muted);cursor:pointer;
+    border-radius:6px;display:flex}
+  .iconbtn:hover{color:var(--ink);background:#edeee6}
+  .iconbtn.danger:hover{color:var(--danger)}
+  .bar{height:3px;background:var(--line);border-radius:2px;margin-top:6px;overflow:hidden}
+  .bar i{display:block;height:100%;width:0;background:var(--accent);border-radius:2px;
+    transition:width .2s}
+  .qrow.done .meta{color:var(--accent-ink)}
+  .qrow.err .meta{color:var(--danger)}
+
+  /* actions */
+  .actions{display:flex;align-items:center;gap:12px;margin-top:16px}
+  .btn{font:inherit;font-size:14px;font-weight:600;padding:8px 18px;border-radius:8px;
+    border:1px solid transparent;cursor:pointer}
+  .btn.primary{background:var(--accent);color:#fff}
+  .btn.primary:disabled{background:#b9c6ba;cursor:default}
+  .btn.ghost{background:none;border-color:var(--line);color:var(--ink)}
+  .btn.ghost:hover{border-color:#b9c2b2}
+
+  /* log */
+  .log{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--muted);
+    background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+    padding:12px 16px;white-space:pre-wrap;max-height:140px;overflow:auto}
+  .log:empty{display:none}
+  .log .ok{color:var(--accent-ink)}
+  .log .bad{color:var(--danger)}
+
+  /* editor view */
+  #editor{display:none}
+  .stage{position:relative;border-radius:var(--radius);overflow:hidden;background:#20261f;
+    touch-action:none;user-select:none}
+  #cv{width:100%;display:block}
+  #crop{position:absolute;border:1.5px solid #fff;cursor:move;box-sizing:border-box;
+    box-shadow:0 0 0 9999px rgba(20,26,20,.55)}
+  #crop::after{content:"";position:absolute;inset:0;
+    background:
+      linear-gradient(#fff3,#fff3) 33.3% 0/1px 100% no-repeat,
+      linear-gradient(#fff3,#fff3) 66.6% 0/1px 100% no-repeat,
+      linear-gradient(#fff3,#fff3) 0 33.3%/100% 1px no-repeat,
+      linear-gradient(#fff3,#fff3) 0 66.6%/100% 1px no-repeat}
+  .trim{margin-top:16px}
+  .trimlabel{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);
+    margin-bottom:8px}
+  .trimlabel b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+  #strip{position:relative;height:56px;border-radius:8px;overflow:hidden;background:#20261f;
+    touch-action:none;user-select:none}
+  #strip canvas{position:absolute;top:0;bottom:0;pointer-events:none}
+  .dim{position:absolute;top:0;bottom:0;background:rgba(238,240,233,.55);pointer-events:none}
+  #sel{position:absolute;top:0;bottom:0;border:2px solid var(--accent);border-radius:6px;
+    box-sizing:border-box}
+  .hd{position:absolute;top:0;bottom:0;width:20px;display:flex;align-items:center;
+    justify-content:center;cursor:ew-resize;color:var(--accent-ink)}
+  .hd::before{content:"";width:3px;height:20px;border-radius:2px;background:var(--accent)}
+  #hl{left:-2px}#hr{right:-2px}
+</style>
+</head>
+<body>
+<div class="page">
+<header>
+  <span class="wordmark">Memory Ornament</span>
+  <span class="status"><span class="dot" id="dot"></span><span id="dev">ornament.local</span>
+    &middot; <button id="togg">simulate offline</button></span>
+</header>
+
+<!-- ============ picker view ============ -->
+<div id="picker">
+  <section>
+    <h2>Add videos</h2>
+    <div class="drop" id="drop">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 16V4m0 0l-4 4m4-4l4 4"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>
+      </svg>
+      <div class="t1">Drop videos here, or browse</div>
+      <div class="t2">Videos are converted to 466&times;466 MJPEG in the browser before upload.</div>
+    </div>
+    <input type="file" id="f" accept="video/*" multiple hidden>
+    <p class="hint"><button class="iconbtn" style="display:inline;padding:0;color:var(--accent-ink);text-decoration:underline" id="demo">Load a demo clip</button> to try the editor without a file.</p>
+  </section>
+
+  <section id="qwrap" hidden>
+    <h2>Queue</h2>
+    <div class="queue" id="queue"></div>
+    <div class="actions">
+      <button class="btn primary" id="go">Upload</button>
+      <button class="btn ghost" id="clear">Clear</button>
+    </div>
+  </section>
+
+  <section id="logwrap" hidden>
+    <h2>Activity</h2>
+    <div class="log" id="log"></div>
+  </section>
+</div>
+
+<!-- ============ editor view ============ -->
+<div id="editor">
+  <section>
+    <h2 id="edname">Crop &amp; trim</h2>
+    <div class="stage"><canvas id="cv"></canvas><div id="crop"></div></div>
+    <p class="hint">Drag the square to set the crop region for the round display.</p>
+    <div class="trim">
+      <div class="trimlabel"><span>Clip length</span><b id="tr"></b></div>
+      <div id="strip"><div class="dim" id="dL"></div><div class="dim" id="dR"></div>
+        <div id="sel"><div class="hd" id="hl"></div><div class="hd" id="hr"></div></div></div>
+    </div>
+    <div class="actions" style="margin-top:24px">
+      <button class="btn primary" id="save">Save</button>
+      <button class="btn ghost" id="back">Back</button>
+    </div>
+  </section>
+</div>
+</div>
+
+<script>
+const FPS=15,SIZE=466,MAXS=180;
+const $=id=>document.getElementById(id);
+const queue=[]; // {name,size,kind:'demo'|'file',file?,edit?,thumb}
+const fmt=n=>n>1e6?(n/1e6).toFixed(1)+' MB':Math.max(1,n>>10)+' KB';
+
+/* ---------- demo clip: a tiny synthetic scene rendered to canvas ---------- */
+const DEMO_DUR=24;
+function drawDemo(ctx,t,w,h){
+  const g=ctx.createLinearGradient(0,0,w,h);
+  g.addColorStop(0,'#3a4a5c');g.addColorStop(1,'#24303c');
+  ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+  ctx.fillStyle='#c8b06a';
+  ctx.beginPath();ctx.arc(w*.5+w*.3*Math.cos(t*.5),h*.32+h*.12*Math.sin(t*.9),w*.09,0,7);ctx.fill();
+  ctx.fillStyle='#7a9a7f';
+  for(let i=0;i<5;i++){
+    const x=w*(.12+.19*i),y=h*(.72+.05*Math.sin(t*1.4+i));
+    ctx.beginPath();ctx.ellipse(x,y,w*.11,h*.10+h*.03*Math.sin(t+i),0,0,7);ctx.fill();
+  }
+  ctx.fillStyle='rgba(238,240,233,.9)';
+  ctx.font=`600 ${w*.045}px system-ui`;ctx.textAlign='center';
+  ctx.fillText('demo clip',w/2,h*.55);
+}
+
+/* ---------- queue rendering ---------- */
+function renderQueue(){
+  $('qwrap').hidden=!queue.length;
+  const el=$('queue');el.innerHTML='';
+  queue.forEach((it,i)=>{
+    const r=document.createElement('div');
+    r.className='qrow'+(it.state==='done'?' done':'')+(it.state==='err'?' err':'');
+    const th=document.createElement('canvas');
+    th.className='thumb';th.width=th.height=44;
+    it.thumb?th.getContext('2d').drawImage(it.thumb,0,0,44,44)
+            :drawDemo(th.getContext('2d'),3,44,44);
+    const info=document.createElement('div');info.className='info';
+    const pct=it.state==='conv'||it.state==='up'?` · ${it.pct|0}%`:'';
+    info.innerHTML=`<div class="nm">${it.name}${it.edit?'<span class="tag">edited</span>':''}</div>
+      <div class="meta">${stateText(it)}${pct}</div>
+      ${(it.state==='conv'||it.state==='up')?`<div class="bar"><i style="width:${it.pct}%"></i></div>`:''}`;
+    const ed=document.createElement('button');ed.className='iconbtn';ed.title='Edit';
+    ed.innerHTML=`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1.5" stroke-linecap="round"><path d="M4 20l4.5-1L20 7.5a2.1 2.1 0 0 0-3-3L5.5 16 4 20z"/></svg>`;
+    ed.onclick=()=>openEditor(it);
+    const rm=document.createElement('button');rm.className='iconbtn danger';rm.title='Remove';
+    rm.innerHTML=`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>`;
+    rm.onclick=()=>{queue.splice(i,1);renderQueue()};
+    r.append(th,info,ed,rm);el.appendChild(r);
+  });
+  $('go').disabled=!queue.length;
+}
+function stateText(it){
+  if(it.state==='done')return 'uploaded';
+  if(it.state==='err')return 'failed (see activity)';
+  if(it.state==='conv')return 'converting';
+  if(it.state==='up')return 'uploading';
+  return fmt(it.size)+(it.dur?` · ${it.dur.toFixed(0)}s`:'');
+}
+
+/* ---------- picking ---------- */
+$('drop').onclick=()=>$('f').click();
+['dragover','dragleave','drop'].forEach(ev=>$('drop').addEventListener(ev,e=>{
+  e.preventDefault();$('drop').classList.toggle('over',ev==='dragover');
+  if(ev==='drop')addFiles(e.dataTransfer.files);
+}));
+$('f').addEventListener('change',()=>addFiles($('f').files));
+function addFiles(fs){
+  for(const f of fs)
+    queue.push({name:f.name,size:f.size,kind:'file',file:f,edit:null,state:'idle'});
+  renderQueue();
+}
+$('demo').onclick=()=>{
+  queue.push({name:'garden-party.mp4',size:8.4e6,kind:'demo',dur:DEMO_DUR,edit:null,state:'idle'});
+  renderQueue();
+};
+$('clear').onclick=()=>{queue.length=0;renderQueue()};
+
+/* ---------- editor ---------- */
+const cv=$('cv'),crop=$('crop'),strip=$('strip'),sel=$('sel'),
+      dL=$('dL'),dR=$('dR'),hl=$('hl'),hr=$('hr'),tr=$('tr');
+let cur=null,dur=0,vidW=1280,vidH=720,side=720,f0=0,f1=1,raf=0,vid=null;
+const VW=640; // stage pixel width
+
+async function openEditor(it){
+  cur=it;
+  $('picker').style.display='none';$('editor').style.display='block';
+  $('edname').textContent='Crop & trim: '+it.name;
+  if(it.kind==='file'){
+    vid=document.createElement('video');vid.muted=true;vid.playsInline=true;vid.loop=true;
+    vid.src=URL.createObjectURL(it.file);
+    await new Promise((r,j)=>{vid.onloadedmetadata=r;vid.onerror=()=>j(new Error('unreadable'))});
+    dur=vid.duration;vidW=vid.videoWidth;vidH=vid.videoHeight;vid.play();
+    it.dur=dur;
+  }else{dur=DEMO_DUR;vidW=1280;vidH=720;}
+  side=Math.min(vidW,vidH);
+  cv.width=VW;cv.height=Math.round(VW*vidH/vidW);
+  const e=it.edit||{t0:0,t1:Math.min(dur,MAXS),sx:(vidW-side)/2,sy:(vidH-side)/2};
+  f0=e.t0/dur;f1=e.t1/dur;updSel();placeBox(e.sx,e.sy);
+  buildStrip(it);
+  loop();
+}
+function src(ctx,w,h,t){
+  if(vid)ctx.drawImage(vid,0,0,w,h);else drawDemo(ctx,t,w,h);
+}
+function loop(){
+  const c=cv.getContext('2d');
+  const tick=()=>{
+    if(!cur)return;
+    src(c,VW,cv.height,vid?vid.currentTime:performance.now()/1000%DEMO_DUR);
+    raf=requestAnimationFrame(tick);
+  };
+  tick();
+}
+async function buildStrip(it){
+  strip.querySelectorAll('canvas').forEach(c=>c.remove());
+  const seg=strip.clientWidth/8;
+  const off=document.createElement('canvas');
+  if(vid)vid.pause();
+  for(let i=0;i<8;i++){
+    const t=dur*(i+.5)/8, oc=off.getContext('2d');
+    off.width=seg;off.height=56;
+    if(vid){vid.currentTime=t;await new Promise(r=>vid.onseeked=r);}
+    src(oc,seg,56,t);
+    const im=document.createElement('canvas');im.width=seg;im.height=56;
+    im.style.left=i*seg+'px';im.getContext('2d').drawImage(off,0,0);
+    strip.insertBefore(im,dL);
+  }
+  if(vid)vid.play();
+}
+function updSel(){
+  const mn=0.1/dur,mx=Math.min(1,MAXS/dur);
+  f1=Math.min(Math.max(f1,f0+mn),f0+mx,1);
+  f0=Math.min(Math.max(f0,0),f1-mn);
+  sel.style.left=f0*100+'%';sel.style.width=(f1-f0)*100+'%';
+  dL.style.width=f0*100+'%';dR.style.left=f1*100+'%';dR.style.width=(1-f1)*100+'%';
+  tr.textContent=(f0*dur).toFixed(1)+'s - '+(f1*dur).toFixed(1)+'s';
+}
+const fracAt=x=>{const r=strip.getBoundingClientRect();
+  return Math.min(1,Math.max(0,(x-r.left)/r.width))};
+let td=null;
+const tstart=mode=>e=>{td={mode,x:fracAt(e.clientX),f0,f1};sel.setPointerCapture(e.pointerId)};
+hl.addEventListener('pointerdown',tstart('l'));
+hr.addEventListener('pointerdown',tstart('r'));
+sel.addEventListener('pointerdown',e=>{if(!e.target.classList.contains('hd'))tstart('m')(e)});
+sel.addEventListener('pointermove',e=>{
+  if(!td)return;const d=fracAt(e.clientX)-td.x;
+  if(td.mode==='l')f0=td.f0+d;
+  else if(td.mode==='r')f1=td.f1+d;
+  else{const w=td.f1-td.f0;f0=Math.min(1-w,Math.max(0,td.f0+d));f1=f0+w}
+  updSel();if(vid)vid.currentTime=(td.mode==='r'?f1:f0)*dur;
+});
+sel.addEventListener('pointerup',()=>td=null);
+const scale=()=>cv.clientWidth/vidW;
+function placeBox(sx,sy){
+  const s=scale(),b=side*s;
+  crop.style.width=crop.style.height=b+'px';
+  crop.style.left=sx*s+'px';crop.style.top=sy*s+'px';
+  crop._sx=sx;crop._sy=sy;
+}
+let drag=null;
+crop.addEventListener('pointerdown',e=>{
+  drag={x:e.clientX,y:e.clientY,sx:crop._sx,sy:crop._sy};
+  crop.setPointerCapture(e.pointerId)});
+crop.addEventListener('pointermove',e=>{
+  if(!drag)return;const s=scale();
+  placeBox(Math.min(vidW-side,Math.max(0,drag.sx+(e.clientX-drag.x)/s)),
+           Math.min(vidH-side,Math.max(0,drag.sy+(e.clientY-drag.y)/s)));
+});
+crop.addEventListener('pointerup',()=>drag=null);
+function closeEditor(save){
+  if(save)cur.edit={t0:f0*dur,t1:f1*dur,sx:crop._sx,sy:crop._sy};
+  cur=null;cancelAnimationFrame(raf);
+  if(vid){vid.pause();URL.revokeObjectURL(vid.src);vid=null}
+  $('editor').style.display='none';$('picker').style.display='block';
+  renderQueue();
+}
+$('save').onclick=()=>closeEditor(true);
+$('back').onclick=()=>closeEditor(false);
+
+/* ---------- simulated upload (mockup: no server) ---------- */
+const logEl=$('log');
+const log=(m,cls)=>{$('logwrap').hidden=false;
+  logEl.innerHTML+=(cls?`<span class="${cls}">${m}</span>`:m)+'\n';
+  logEl.scrollTop=logEl.scrollHeight};
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+$('go').onclick=async()=>{
+  $('go').disabled=true;
+  for(const it of queue){
+    it.state='conv';renderQueue();log(`Converting ${it.name}…`);
+    for(let p=0;p<=100;p+=7){it.pct=Math.min(100,p);renderQueue();await wait(90)}
+    it.state='up';it.pct=0;renderQueue();log(`Uploading ${it.name}…`);
+    for(let p=0;p<=100;p+=11){it.pct=Math.min(100,p);renderQueue();await wait(70)}
+    const ok=$('dot').classList.contains('off')?false:true;
+    it.state=ok?'done':'err';it.pct=0;renderQueue();
+    log(ok?`Done: ${it.name}`:`Upload failed: ${it.name}`,ok?'ok':'bad');
+  }
+  if(queue.length>1)log('Batch complete.');
+  $('go').disabled=false;
+};
+
+/* offline simulation toggle */
+$('togg').onclick=()=>{
+  const off=$('dot').classList.toggle('off');
+  $('dev').textContent=off?'not connected':'ornament.local';
+  $('togg').textContent=off?'simulate online':'simulate offline';
+};
+
+/* seed the queue so the design is visible immediately */
+queue.push({name:'first-day.mp4',size:14.2e6,kind:'demo',dur:DEMO_DUR,edit:null,state:'idle'},
+           {name:'beach-trip.mov',size:41.7e6,kind:'demo',dur:DEMO_DUR,
+            edit:{t0:2,t1:14,sx:280,sy:0},state:'idle'});
+renderQueue();
+</script>
+</body>
+</html>

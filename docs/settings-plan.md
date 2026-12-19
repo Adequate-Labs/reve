@@ -11,9 +11,8 @@ The sketch owns settings screens, previews, and persistence in `Preferences`
   as the "Sensitivity" dial row. Saving pushes the value to the motion
   module via `motionSetSensitivity()` and it scales awake shake detection
   for Shake to play. It does not control waking.
-- Both dials open at the saved value. Top taps nudge the preview -1 and
-  bottom taps +1, clamped to 1-10; hold top to save, hold
-  bottom to cancel.
+- Both dials open at the saved value. Top taps increment the preview,
+  wrapping 10 back to 1; hold top to save, tap bottom to cancel.
 
 `motion.cpp` / `motion.h` own QMI8658 setup; only the implementation includes
 SensorLib. Call `motionSetup()` after button setup has initialized `Wire`. The
@@ -31,8 +30,9 @@ and relevant [decision records](adr/) before implementing remaining settings.
 - The `sleep` module tracks the activity clock (`sleepActivity()`); the
   sketch calls it on every button event and every shake event. This is
   the input to the auto-sleep timer.
-- Settings UI interaction model (settled): top tap = up, bottom tap =
-  down/adjust +1, hold top = select/enter-edit, hold bottom = back.
+- Settings UI interaction model (settled): top tap = move down
+  (wrapping) / adjust +1, hold top = select/enter-edit, bottom tap =
+  back.
 
 ## Implemented: playback mode
 

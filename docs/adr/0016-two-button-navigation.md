@@ -1,5 +1,8 @@
 # Two-button navigation: top up, bottom down, holds for select/back
 
+Superseded by [0019](0019-top-only-navigation-redux.md) — navigation
+returned to the top button alone and back returned to a bottom tap.
+
 Accepted on 2026-12-17; supersedes
 [0015](0015-top-only-navigation.md).
 

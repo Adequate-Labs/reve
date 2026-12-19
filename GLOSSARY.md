@@ -38,10 +38,10 @@ The BOOT button, physically at the bottom. Read directly on GPIO0, active low.
 _Avoid_: boot button, button 2
 
 **Tap**:
-Releasing a button before 400 ms. Moves the selection up (top) or down (bottom).
+Releasing a button before 400 ms. A top tap advances the selection (wrapping); a bottom tap goes back.
 
 **Hold**:
-Keeping a button pressed for at least 400 ms. Top hold selects; bottom hold goes back.
+Keeping a button pressed for at least 400 ms. Only the top button has hold actions: hold selects.
 
 ### Wi-Fi transfer
 

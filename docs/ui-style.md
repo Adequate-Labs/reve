@@ -8,10 +8,10 @@ firmware drawing code changes; HTML mockups in `mockups/` should follow it.
 
 In the intended orientation, top is **PWR** and bottom is **BOOT**.
 On the video screen a PWR tap opens the menu (a hold heads toward
-power-off instead, so it must not open the menu first). In menus, taps
-navigate up (top) and down (bottom,
-clamping at the ends). Hold top for 400 ms to select/enter; hold bottom to go
-back or cancel an open editor. Release PWR after the action: its
+power-off instead, so it must not open the menu first). In menus, top
+taps move the selection down, wrapping to the top at the end. Hold top
+for 400 ms to select/enter; a bottom tap goes back or cancels an open
+editor (bottom holds do nothing). Release PWR after the action: its
 hardware long-hold power-off behavior still applies.
 
 PWR reads high on the TCA9554 at I2C address `0x20`, input register 0, bit 4.
@@ -43,14 +43,14 @@ Font: FreeSansBold 10pt bitmap font. Text sizes 1-2. Titles centered, muted.
 
 - Hold progress = a **continuous curved bar hugging the bezel**, drawn as
   radius-2 px dots spaced 0.5deg apart (they merge into a solid ~4 px stroke)
-  on a 216 px-radius circle. Both buttons have hold actions: top's bar
-  spans -41deg to -16deg, bottom's 16deg to 41deg (screen coords, 0deg =
-  3 o'clock, +y down). Each bar fills dark (`0x4C8E`) from the outer end
-  as the hold progresses; idle is `0xCEB9`.
+  on a 216 px-radius circle. Only the top button has a hold action: its
+  bar spans -41deg to -16deg (screen coords, 0deg = 3 o'clock, +y down).
+  The bar fills dark (`0x4C8E`) from the outer end as the hold
+  progresses; idle is `0xCEB9`.
 - Glyphs are thin 3-stroke line drawings, **no enclosing circle**:
   - top (y=135): a check mark (shown wherever hold-select applies)
   - bottom (y=331): a left arrow ("back"); shown on every menu screen
-    since hold-bottom always goes back
+    since a bottom tap always goes back
 - Vertical strip x=390..453 is cleared to COL_BG before redrawing; content
   should keep clear of x > ~388.
 
