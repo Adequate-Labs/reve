@@ -36,7 +36,7 @@ instant resume, and adds multi-second boot latency. The board offers no
 route from the expander's interrupt output to an ESP32 GPIO, so periodic
 checks are the only way to wake on the top button while preserving state.
 
-**Current setting:** 300 ms checks (`TOP_CHECK_US` in `power.cpp`). The
+**Current setting:** 300 ms checks (`TOP_CHECK_US` in `sleep.cpp`). The
 bottom button still wakes instantly on its edge; a top-button wake needs
 the press to overlap a check, i.e. a short press-and-hold rather than a
 quick tap.
@@ -47,7 +47,10 @@ quick tap.
 power; darker videos and lower brightness last longer.
 
 **Asleep** — after the Auto sleep timeout (Settings → Auto sleep), the
-screen turns off and playback pauses. A quick tap of either button wakes it
+screen turns off and playback pauses. The `sleep` module owns this whole
+cycle: it tracks idle time (`sleepActivity`/`sleepPoll`), suspends each
+subsystem through registered adapters (display, transfer, video — resumed
+in reverse), then enters light sleep. A quick tap of either button wakes it
 up — the bottom button with a quick tap, the top button with a short
 press-and-hold (it is only checked every 300 ms). Shaking does not wake it.
 The video worker is blocked and both processor cores enter ESP32 light

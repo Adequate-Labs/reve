@@ -28,8 +28,9 @@ and relevant [decision records](adr/) before implementing remaining settings.
 
 - Reuse the `Preferences` `"settings"` namespace established by the dials.
   Load saved values in `setup()` and persist confirmed changes.
-- Track `lastActivityMs`, reset on every button event and every shake event.
-  This is the input to the auto-sleep timer.
+- The `sleep` module tracks the activity clock (`sleepActivity()`); the
+  sketch calls it on every button event and every shake event. This is
+  the input to the auto-sleep timer.
 - Settings UI interaction model (settled): top tap = up, bottom tap =
   down/adjust +1, hold top = select/enter-edit, hold bottom = back.
 
@@ -63,37 +64,42 @@ owns the flag.
 ## Implemented: auto sleep (sleep timer)
 
 Options: 30 sec / 5 min / 30 min (default) / 1 hour / 1 day / Never, persisted
-as `settings/sleep` (index into `SLEEP_OPTS`/`SLEEP_MS`).
+as `settings/sleep` (index into `SLEEP_OPTS`/`SLEEP_MS`). The sketch pushes
+the chosen timeout to the sleep module via `sleepSetTimeoutMs()` at startup
+and when the option submenu saves.
 
-- `lastActivityMs` resets on every debounced button change and every
-  detected shake, and is held fresh while `screen == TRANSFER` so uploads
-  are never interrupted.
-- On timeout the sketch turns the display off and calls `powerSleep()`.
-  It stops Wi-Fi and calls `videoPause()` to wait for the worker to finish
-  its current operation and block. If the worker does not acknowledge within
-  500 ms, cancel sleep rather than sleeping during an SD operation.
-- `powerSleep()` uses ESP32 light sleep, retaining RAM and playback state.
-  GPIO0 wakes it directly on a bottom-button press. A 500 ms timer
-  (`TOP_CHECK_US`) briefly wakes the processor to read the top button on
+- The activity clock resets on every debounced button change and every
+  detected shake (`sleepActivity()`), and is held fresh while
+  `screen == TRANSFER` so uploads are never interrupted.
+- On timeout, `sleepPoll()` runs the registered suspend adapters in
+  order: display off, `transferShutdown()`, then `videoPause()` to wait
+  for the worker to finish its current operation and block. If the worker
+  does not acknowledge within 500 ms, sleep is cancelled rather than
+  sleeping during an SD operation.
+- `sleepPoll()` uses ESP32 light sleep, retaining RAM and playback state.
+  GPIO0 wakes it directly on a bottom-button press. A 300 ms timer
+  (`TOP_CHECK_US` in `sleep.cpp`) briefly wakes the processor to read the top button on
   the TCA9554 expander; if no button is pressed, it sleeps again. The
   published board pin mapping has no expander interrupt routed to an
   ESP32 GPIO, so periodic checks are required — a top wake is a short
-  press-and-hold, not a quick tap. 500 ms was chosen from measured
+  press-and-hold, not a quick tap. 300 ms was chosen from measured
   currents: 20 ms → 11 mA, 200 ms → ~7 mA, 2 s → 5.9 mA, chip deep
   sleep → 4.0 mA (see [power.md](power.md)).
 - No motion is sampled and shaking cannot wake the device. On wake, timer
-  and GPIO wake sources are disabled and `videoResume()` releases the worker.
+  and GPIO wake sources are disabled and the resume adapters run in reverse
+  (`videoResume()` releases the worker, then the display relights).
   A sleep API failure is logged and returns to the UI, not an awake polling loop.
 - Either button wakes the display. The wake press is consumed until release
   so it does not also navigate a menu. Playback and the current screen resume
-  without a reboot; any wake resets `lastActivityMs`.
+  without a reboot; any wake resets the activity clock.
 - Panel rails stay on. Previous chip-sleep current and battery-life estimates
   no longer apply; remeasure this mode. See [power.md](power.md).
 
 ### Escalation to "deep sleep" (full power off)
 
-After 3 days continuously asleep (`ESCALATE_MS` in `power.cpp`), stop the
-video worker and shut down the AXP2101. Only a hold of the top PWR button
+After 3 days continuously asleep (`ESCALATE_MS` in `sleep.cpp`), run each
+registered `stop()` hook (video stops its worker and releases the SD card)
+and shut down the AXP2101 via `powerShutdown()`. Only a hold of the top PWR button
 (or USB insert) powers the board on again. If shutdown fails, fall back to
 ESP32 deep sleep with no button or motion wake sources.
 
@@ -119,7 +125,7 @@ deviation threshold (5 → 80 mg, 1 → 800 mg) and over-threshold hold
   duration (500 ms refractory), so single jolts and knee bounces don't
   count. After firing it stays disarmed until a sample reads below
   threshold, so one continuous shake can't fire twice even when the
-  oscillation outlasts the refractory. The sketch treats a fired shake as activity (`lastActivityMs`
+  oscillation outlasts the refractory. The sketch treats a fired shake as activity (`sleepActivity()`
   reset) and applies the Shake to play setting during playback.
 
 Tune the mapping on hardware if shakes feel too twitchy or too dead;

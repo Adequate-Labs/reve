@@ -6,6 +6,7 @@
 #include <Preferences.h>
 #include "motion.h"
 #include "power.h"
+#include "sleep.h"
 #include <esp_sleep.h>
 #include <math.h>
 #include "FreeSansBold10pt7b.h"
@@ -36,7 +37,6 @@ static int optSel = 0;            // cursor inside enum submenu
 static int selectedVideo = 0;
 static bool videoMenu = false;    // Play/Delete submenu open on the Videos screen
 static int videoActSel = 0;       // cursor inside the submenu
-static uint32_t lastActivityMs = 0;
 // ms per SLEEP_OPTS entry; 0 = never sleep
 static const uint32_t SLEEP_MS[] = {30UL*1000, 60UL*1000, 2UL*60*1000, 5UL*60*1000, 15UL*60*1000, 30UL*60*1000, 60UL*60*1000, 24UL*60*60*1000, 0};
 
@@ -44,6 +44,13 @@ void applyBrightness(int value) {
   // Floor at ~10%: 0 switched the backlight fully off and looked dead.
   gfx->setBrightness(map(value, 1, 10, 26, 255));
 }
+
+// Sleep adapters, registered in suspend order: display off, Wi-Fi down,
+// video paused — then reversed on wake (video resumes, display relights).
+// transferShutdown returns void, so it gets a wrapper for the bool seam.
+static bool displaySuspend() { gfx->displayOff(); return true; }
+static void displayResume() { gfx->displayOn(); applyBrightness(setBright); }
+static bool transferSuspend() { transferShutdown(); return true; }
 
 void previewDialValue(int value) {
   editValue = constrain(value, 1, 10);
@@ -429,6 +436,8 @@ void buttonAction(int i, bool held) {
             Serial.println("Could not save setting");
           settings.end();
         }
+        if (selectedSetting == 2)
+          sleepSetTimeoutMs(SLEEP_MS[constrain(setSleep, 0, 8)]);
         editingOpt = false;
       }
       else optSel = constrain(optSel + dir, 0, n - 1);
@@ -464,7 +473,7 @@ void pollButtons() {
   uint32_t now = millis();
   for (int i = 0; i < 2; i++) {
     if (events[i] == BTN_NONE) continue;
-    lastActivityMs = now;
+    sleepActivity();
     if (events[i] == BTN_TAP) {
       // On the video screen only a PWR tap opens the menu; a hold heads
       // toward power-off instead, so it must not open the menu first.
@@ -549,6 +558,11 @@ void setup() {
   if (!ui->begin(GFX_SKIP_OUTPUT_BEGIN)) Serial.println("Canvas alloc failed");
   buttonsSetup();
   powerSetup();
+  sleepSetup();
+  sleepRegisterSuspend(displaySuspend, displayResume, NULL);
+  sleepRegisterSuspend(transferSuspend, NULL, NULL);
+  sleepRegisterSuspend(videoPause, videoResume, videoStop);
+  sleepSetTimeoutMs(SLEEP_MS[constrain(setSleep, 0, 8)]);
   motionSetup();
   motionSetSensitivity(setShakeSens);
 
@@ -566,13 +580,13 @@ void loop() {
   pollButtons();
   improvPoll();
   if (screen == TRANSFER) {
-    lastActivityMs = millis();          // don't sleep mid-upload
+    sleepActivity();                    // don't sleep mid-upload
     if (transferPoll()) drawMenu();
     delay(1);
     return;
   }
   if (motionShakeDetected()) {
-    lastActivityMs = millis();          // shakes count as activity
+    sleepActivity();                    // shakes count as activity
     // Shake to play: during playback (past the post-boot settle) a shake
     // switches videos — Random picks a different one, Next advances.
     if (screen == PLAYBACK && setShakeVideo != 2 && millis() > 3000) {
@@ -586,15 +600,6 @@ void loop() {
       }
     }
   }
-  uint32_t limit = SLEEP_MS[constrain(setSleep, 0, 8)];
-  if (limit && millis() - lastActivityMs >= limit) {
-    gfx->displayOff();
-    powerSleep(buttonsAnyDown);
-    gfx->displayOn();
-    applyBrightness(setBright);
-    while (buttonsAnyDown()) delay(5);
-    buttonsReset();
-    lastActivityMs = millis();
-  }
+  sleepPoll();
   videoPoll(screen == PLAYBACK);
 }
