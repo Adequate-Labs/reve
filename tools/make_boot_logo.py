@@ -1,6 +1,9 @@
-"""Render the "reve" boot wordmark to a C alpha-bitmap header.
+"""Render the boot wordmark to a C alpha-bitmap header.
 
-Usage: python tools/make_boot_logo.py [path-to-ttf]
+Usage: python tools/make_boot_logo.py [ttf] [text] [px] [out]
+  text  lines separated by "|", e.g. "memory|ornament" (default "rêve")
+  px    rendered cap-band height target in device pixels (default 56)
+  out   output header path (default boot_logo_glyph.h)
 Default font is Montserrat-Medium (SIL OFL) from the bundled lvgl scripts.
 Renders 4x oversize and downsamples for smooth edges.
 """
@@ -10,30 +13,43 @@ from PIL import Image, ImageDraw, ImageFont
 
 FONT = sys.argv[1] if len(sys.argv) > 1 else (
     "Arduino/libraries/lvgl/scripts/built_in_font/Montserrat-Medium.ttf")
-TEXT = "r\u00eave"          # rêve
-PX = 56                    # rendered cap-band height target (device pixels)
+TEXT = sys.argv[2] if len(sys.argv) > 2 else "r\u00eave"
+PX = int(sys.argv[3]) if len(sys.argv) > 3 else 56
+OUT = sys.argv[4] if len(sys.argv) > 4 else "boot_logo_glyph.h"
+LINES = TEXT.split("|")
 TRACKING = 0.07            # em, matches the mockup
+LINE_GAP = 0.35            # em, extra space between lines
 SS = 4                     # supersample factor
-OUT = "boot_logo_glyph.h"
 
 font = ImageFont.truetype(FONT, PX * SS)
-img = Image.new("L", (10, 10), 0)
-d = ImageDraw.Draw(img)
+probe = ImageDraw.Draw(Image.new("L", (10, 10), 0))
+track = round(TRACKING * PX * SS)
+gap = round(LINE_GAP * PX * SS)
 
-# Measure each glyph; compose with letter tracking.
-adv = []
-for ch in TEXT:
-    box = d.textbbox((0, 0), ch, font=font)
-    adv.append((box, round(font.getlength(ch)) + round(TRACKING * PX * SS)))
-w = sum(a for _, a in adv) - round(TRACKING * PX * SS)
-ascent, descent = font.getmetrics()
-h = ascent + descent
+def render_line(text):
+    adv = []
+    for ch in text:
+        box = probe.textbbox((0, 0), ch, font=font)
+        adv.append((box, round(font.getlength(ch)) + track))
+    w = sum(a for _, a in adv) - track
+    ascent, descent = font.getmetrics()
+    h = ascent + descent
+    img = Image.new("L", (w, h), 0)
+    d = ImageDraw.Draw(img)
+    x = 0
+    for ch, (box, a) in zip(text, adv):
+        d.text((x - box[0], 0), ch, font=font, fill=255)
+        x += a
+    return img
+
+lines = [render_line(t) for t in LINES]
+w = max(i.width for i in lines)
+h = sum(i.height for i in lines) + gap * (len(lines) - 1)
 img = Image.new("L", (w, h), 0)
-d = ImageDraw.Draw(img)
-x = 0
-for ch, (box, a) in zip(TEXT, adv):
-    d.text((x - box[0], 0), ch, font=font, fill=255)
-    x += a
+y = 0
+for i in lines:
+    img.paste(i, ((w - i.width) // 2, y))
+    y += i.height + gap
 
 img = img.resize((w // SS, h // SS), Image.LANCZOS)
 # Crop fully-empty edges.
