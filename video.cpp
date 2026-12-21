@@ -362,7 +362,8 @@ void videoSetup(Arduino_GFX &display, void (*pollStartup)(), bool (*transferActi
     video.close();
   }
   if (!videos.empty()) {
-    video = SD_MMC.open(videos[0].path);
+    playingVideo = random(videos.size());   // start on a random video each boot
+    video = SD_MMC.open(videos[playingVideo].path);
     if (!video) { Serial.println("Could not open media"); return; }
     Serial.println("Playing: " + String(video.name()));
   }
