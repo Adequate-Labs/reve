@@ -9,6 +9,7 @@
 #include "sleep.h"
 #include <esp_sleep.h>
 #include <math.h>
+#include "TouchDrvCSTXXX.hpp"
 #include "FreeSansBold10pt7b.h"
 #include "boot.h"
 #include "buttons.h"
@@ -19,6 +20,10 @@ Arduino_DataBus *bus = new Arduino_ESP32QSPI(
 Arduino_CO5300 *gfx = new Arduino_CO5300(
   bus, LCD_RESET, 0, LCD_WIDTH, LCD_HEIGHT, 6, 0, 0, 0);
 Arduino_Canvas *ui;                // RAM canvas for menus: avoids odd-x pixel pairing
+
+// File scope so it is never destroyed: ~TouchDrvCST92xx deinits the shared
+// Wire bus the buttons and motion sensor also use.
+static TouchDrvCST92xx touch;
 
 enum Screen { PLAYBACK, MENU, VIDEOS, SETTINGS, TRANSFER };
 static volatile Screen screen = PLAYBACK;
@@ -46,11 +51,20 @@ void applyBrightness(int value) {
 }
 
 // Sleep adapters, registered in suspend order: display off, Wi-Fi down,
-// video paused — then reversed on wake (video resumes, display relights).
+// video paused, motion sensor off — then reversed on wake (motion sensor
+// restarts, video resumes, display relights).
 // transferShutdown returns void, so it gets a wrapper for the bool seam.
 static bool displaySuspend() { gfx->displayOff(); return true; }
 static void displayResume() { gfx->displayOn(); applyBrightness(setBright); }
 static bool transferSuspend() { transferShutdown(); return true; }
+
+// Touch is unused by this firmware; sleeping the controller stops it
+// scanning and saves power. Called once at boot after Wire is begun.
+static void touchSleep() {
+  touch.setPins(TP_RESET, TP_INT);
+  if (touch.begin(Wire, CST92XX_SLAVE_ADDRESS, IIC_SDA, IIC_SCL)) touch.sleep();
+  else Serial.println("Touch sleep failed");
+}
 
 void previewDialValue(int value) {
   editValue = constrain(value, 1, 10);
@@ -556,6 +570,7 @@ void setup() {
   ui = new Arduino_Canvas(LCD_WIDTH, LCD_HEIGHT, gfx);
   if (!ui->begin(GFX_SKIP_OUTPUT_BEGIN)) Serial.println("Canvas alloc failed");
   buttonsSetup();
+  touchSleep();
   powerSetup();
   sleepSetup();
   sleepRegisterSuspend(displaySuspend, displayResume, NULL);
@@ -564,6 +579,7 @@ void setup() {
   sleepSetTimeoutMs(SLEEP_MS[constrain(setSleep, 0, 8)]);
   motionSetup();
   motionSetSensitivity(setShakeSens);
+  sleepRegisterSuspend(motionSuspend, motionResume, NULL);
 
   videoSetup(*gfx, improvPoll, transferActive);
   videoSlideshow(setPlayback == 0);

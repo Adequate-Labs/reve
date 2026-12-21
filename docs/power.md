@@ -58,7 +58,9 @@ sleep, retaining memory so playback resumes instantly. The bottom button
 wakes the processor directly. A timer wakes it every 300 ms to briefly
 check the top button through its I/O expander, then sleep again if neither
 button is pressed. The published board pin mapping does not provide an
-ESP32 GPIO for the expander's interrupt output.
+ESP32 GPIO for the expander's interrupt output. The motion sensor is
+switched off while asleep (shaking does not wake it anyway), and the
+unused touch controller is put to sleep once at boot.
 
 **Deep sleep** — if the ornament stays asleep for 3 days, it gives up
 waiting and cuts its own power completely. In this state nothing is

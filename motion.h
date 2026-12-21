@@ -9,3 +9,7 @@ void motionSetSensitivity(int sens);
 // True once per shake; re-arms only after motion settles below threshold.
 // Poll each loop while awake.
 bool motionShakeDetected();
+
+// Sleep hooks: stop accelerometer sampling while asleep, restart on wake.
+bool motionSuspend();
+void motionResume();

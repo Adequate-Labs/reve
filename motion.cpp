@@ -43,9 +43,23 @@ static bool shakeSustained(float &avg, uint32_t &overSince, uint32_t holdMs) {
   return now - overSince >= holdMs;
 }
 
+// Shake detector state, file scope so motionResume can reset it — a stale
+// avg/overSince from before sleep could fire a phantom shake on wake.
+static float avg = 0;
+static uint32_t overSince = 0;
+
+bool motionSuspend() {
+  if (motionReady) motion.disableAccelerometer();
+  return true;
+}
+
+void motionResume() {
+  if (motionReady) motion.enableAccelerometer();
+  avg = 0;
+  overSince = 0;
+}
+
 bool motionShakeDetected() {
-  static float avg = 0;
-  static uint32_t overSince = 0;
   static uint32_t lastFire = 0;
   static bool armed = true;
   if (!motionReady) return false;
