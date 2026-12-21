@@ -13,7 +13,7 @@ USB power.
 | --- | --- | --- |
 | Playing a video | 82 mA | ~13 hours |
 | Sitting in a menu | ~50 mA | ~22 hours |
-| Asleep (light sleep, 300 ms button checks) | Not yet measured (was 6.2 mA at 500 ms) | Not yet measured |
+| Asleep (light sleep, 300 ms button checks) | 5.1 mA | ~9 days |
 | Deep sleep (fully off) | ~1 mA or less | ~5 weeks or more |
 
 ## Measured sleep currents
@@ -28,6 +28,8 @@ and not verified averages):
 | Light sleep, 200 ms checks | ~7 mA |
 | Light sleep, 500 ms checks | 6.2 mA |
 | Light sleep, 2 s checks | 5.9 mA |
+| Light sleep, 300 ms checks | 6.4 mA |
+| Light sleep, 300 ms checks, touch chip asleep, motion sensor off | 5.1 mA |
 | Chip deep sleep, bottom-button wake only, peripherals unchanged | 4.0 mA |
 
 Frequent wake/check cycles add to the light-sleep baseline. Deep sleep
