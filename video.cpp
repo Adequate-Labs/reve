@@ -30,6 +30,7 @@ static std::vector<VideoEntry> videos;
 static int playingVideo = 0, cur = 0;
 static volatile int requestedVideo = -1;
 static volatile bool slideshow = true;   // advance to next video at EOF
+static volatile bool advanceQueued = false; // EOF hit; core 1 switches once queued frames are drawn
 static volatile bool fading = false;     // crossfade in progress
 static volatile bool fadeReady = false;  // new video's first frame decoded
 static volatile int blendCount = 0;      // blended steps produced (core 0)
@@ -153,6 +154,7 @@ static void blendFrame(const uint16_t *a, int aw, int ah,
 static void beginTransition(int i) {
   fading = true;
   fadeReady = false;
+  advanceQueued = false;
   photoQueued = false;
   photoShown = false;
   photoElapsed = 0;
@@ -193,20 +195,19 @@ static void workerTask(void *arg) {
       continue;
     }
     if (requestedVideo >= 0) {
-      int sel = requestedVideo;
-      requestedVideo = -1;
-      beginTransition(sel);
+      beginTransition(requestedVideo);
+      requestedVideo = -1;   // only after the slots are reset, so core 1 keeps waiting
       idx = 0;
     }
     bool photo = isPhoto(videos[playingVideo].path);
-    if (state[idx] == ST_EMPTY && (!fading || idx == 0) && (!photo || !photoQueued)) {
+    if (state[idx] == ST_EMPTY && (!fading || idx == 0) && (!photo || !photoQueued) && !advanceQueued) {
       bool hitEof = false;
       jlen[idx] = nextFrame(jpegBuf[idx], &hitEof);
       if (photo) photoQueued = true;
       if (!photo && hitEof && slideshow && videos.size() > 1) {
-        // Slideshow: drop the wrapped frame and fade to the next video.
-        beginTransition((playingVideo + 1) % videos.size());
-        idx = 0;
+        // Slideshow: drop the wrapped frame. Core 1 may still be drawing a
+        // slot, so it requests the switch after showing the queued frames.
+        advanceQueued = true;
         continue;
       }
       state[idx] = ST_JPEG;
@@ -422,7 +423,13 @@ void videoPoll(bool active) {
   }
   uint32_t t0 = millis();
 
-  if (state[cur] == ST_EMPTY) { delay(1); return; } // wait for reader
+  if (state[cur] == ST_EMPTY) {   // wait for reader
+    // The reader stopped at EOF and every queued frame is drawn: fade on.
+    if (advanceQueued && !(slideshow && videos.size() > 1 && videoSelect((playingVideo + 1) % videos.size())))
+      advanceQueued = false;      // slideshow turned off meanwhile: keep looping
+    delay(1);
+    return;
+  }
   if (state[cur] == ST_JPEG) {
     if (cur == 1) decodeSlot(1);                // this core owns slot 1
     else { delay(1); return; } // slot 0 belongs to core 0

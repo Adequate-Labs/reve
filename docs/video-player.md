@@ -21,6 +21,10 @@ This document describes the video module in `video.cpp` / `video.h`. The sketch 
 - `videoCurrent()` gives the current selection. A switch requested through
   `videoSelect()` is performed by the worker, which resets both frame slots
   and the SD read buffer before acknowledging it.
+- At end-of-file in slideshow mode the worker only sets `advanceQueued` and
+  stops reading. Core 1 draws the frames still queued, then calls
+  `videoSelect()`. The worker must not reset the slots itself: core 1 may be
+  mid-draw, and the race leaves a band of stale pixels at the top of the fade.
 - On cold power-on (`esp_reset_reason() == ESP_RST_POWERON` only — not flash,
   crash, or deep-sleep resets), `boot.cpp` plays the "rêve" logo: a sage dot
   rises, dissolves into the wordmark, and holds while SD mount and previews
