@@ -62,7 +62,10 @@ check the top button through its I/O expander, then sleep again if neither
 button is pressed. The published board pin mapping does not provide an
 ESP32 GPIO for the expander's interrupt output. The motion sensor is
 switched off while asleep (shaking does not wake it anyway), and the
-unused touch controller is put to sleep once at boot.
+unused touch controller is put to sleep once at boot. At startup the power
+chip's unused outputs (including the audio supply) and its interrupts are
+switched off — a pending interrupt was holding its signal line low and
+wasting current.
 
 **Deep sleep** — if the ornament stays asleep for 3 days, it gives up
 waiting and cuts its own power completely. In this state nothing is
