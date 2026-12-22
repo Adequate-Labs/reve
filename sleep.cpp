@@ -11,6 +11,7 @@
 #include <Arduino.h>
 #include <esp_sleep.h>
 #include <driver/gpio.h>
+#include <driver/rtc_io.h>
 #include "buttons.h"
 #include "power.h"
 #define SLEEP_LOG(...) Serial.printf(__VA_ARGS__)
@@ -19,6 +20,7 @@
 // After this long asleep, wake briefly and shut down via the PMU
 // ("deep sleep": full power off, only PWR button or USB revives).
 static const uint32_t ESCALATE_MS = 15000;
+static const bool TEST_ESP32_DEEP_SLEEP = true;
 // How often light sleep wakes briefly to check the expander (top button).
 // Longer = lower sleep current but slower/missed quick taps.
 static const uint32_t TOP_CHECK_US = 300000;
@@ -97,6 +99,12 @@ static void stopAll() {
 }
 
 void sleepSetup() {
+#ifndef SLEEP_HOST_TEST
+  if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0) {
+    rtc_gpio_deinit(GPIO_NUM_0);
+    Serial.println("Woke from ESP32 deep sleep via bottom button");
+  }
+#endif
   lastActivityMs = sleepMillis();
 }
 
@@ -116,12 +124,23 @@ void sleepPoll() {
   while (error == ESP_OK) {
     if (buttonsAnyDown()) break;
     if (millis() - started >= ESCALATE_MS) {
+      if (TEST_ESP32_DEEP_SLEEP) {
+        esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+        error = esp_sleep_enable_ext0_wakeup(GPIO_NUM_0, 0);
+        if (error != ESP_OK) break;
+        rtc_gpio_pullup_en(GPIO_NUM_0);
+        rtc_gpio_pulldown_dis(GPIO_NUM_0);
+      }
       stopAll();
-      Serial.println("Escalating to deep sleep (full power off)");
+      Serial.println(TEST_ESP32_DEEP_SLEEP
+        ? "Test: entering ESP32 deep sleep; bottom-button wake"
+        : "Escalating to deep sleep (full power off)");
       Serial.flush();
-      powerShutdown();
-      delay(100);
-      esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+      if (!TEST_ESP32_DEEP_SLEEP) {
+        powerShutdown();
+        delay(100);
+        esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+      }
       esp_deep_sleep_start();
     }
     error = esp_light_sleep_start();

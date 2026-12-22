@@ -34,10 +34,26 @@ bottom button still wakes instantly on its edge; a top-button wake needs
 the press to overlap a check, i.e. a short press-and-hold rather than a
 quick tap.
 
-**Temporary test timings:** auto sleep is overridden to 10 seconds idle,
-regardless of the menu setting, and shutdown follows after 15 seconds asleep.
+**Temporary ESP32 deep-sleep experiment:** auto sleep is overridden to
+10 seconds idle, regardless of the menu setting. After another 15 seconds
+asleep, `TEST_ESP32_DEEP_SLEEP = true` in `sleep.cpp` skips power-chip
+shutdown and enters actual ESP32 deep sleep. Existing suspend/stop hooks
+still turn off the display, stop networking and motion sensing, and release
+the SD card. The power chip and its outputs are otherwise left unchanged.
+Only bottom-button (GPIO0, active low) wake is configured; timer checks stop.
+The top button retains its hardware power-button behavior, not a configured
+ESP32 wake source. Wake starts a fresh boot; the existing cold-power-on-only
+logo should be skipped on an ESP32 deep-sleep wake.
+
+For comparison, flash this test build, unplug USB, wait about 25 seconds
+without input, and measure steady current directly at the battery. Compare
+with the 0.19 mA power-chip shutdown measurement above, then check bottom-
+button wake. The serial message before entry is `Test: entering ESP32 deep
+sleep; bottom-button wake`. Record the new current separately: the table
+above describes the previous power-chip shutdown, not this experiment.
+Set `TEST_ESP32_DEEP_SLEEP` to false to restore the power-chip shutdown path.
 Normal timings are the selected Auto sleep timeout and shutdown after 3 days
-asleep.
+asleep; both timing overrides remain in place for this test.
 
 Note on the power chip (AXP2101): register changes persist for as long as
 it has any power — including the battery. Unplugging USB alone does not
