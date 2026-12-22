@@ -456,7 +456,7 @@ void buttonAction(int i, bool held) {
           settings.end();
         }
         if (selectedSetting == 2)
-          sleepSetTimeoutMs(SLEEP_MS[constrain(setSleep, 0, 8)]);
+          sleepSetTimeoutMs(10000);
         editingOpt = false;
       }
       else optSel = (optSel + 1) % n;
@@ -582,7 +582,7 @@ void setup() {
   sleepRegisterSuspend(displaySuspend, displayResume, NULL);
   sleepRegisterSuspend(transferSuspend, NULL, NULL);
   sleepRegisterSuspend(videoPause, videoResume, videoStop);
-  sleepSetTimeoutMs(SLEEP_MS[constrain(setSleep, 0, 8)]);
+  sleepSetTimeoutMs(10000);
   motionSetup();
   motionSetSensitivity(setShakeSens);
   sleepRegisterSuspend(motionSuspend, motionResume, NULL);

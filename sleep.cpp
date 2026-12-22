@@ -18,7 +18,7 @@
 
 // After this long asleep, wake briefly and shut down via the PMU
 // ("deep sleep": full power off, only PWR button or USB revives).
-static const uint32_t ESCALATE_MS = 3UL * 24 * 3600 * 1000;
+static const uint32_t ESCALATE_MS = 15000;
 // How often light sleep wakes briefly to check the expander (top button).
 // Longer = lower sleep current but slower/missed quick taps.
 static const uint32_t TOP_CHECK_US = 300000;
