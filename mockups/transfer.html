@@ -113,7 +113,7 @@
 <div class="page">
 <header>
   <span class="wordmark">Memory Ornament</span>
-  <span class="status"><span class="dot" id="dot"></span><span id="dev">ornament.local</span>
+  <span class="status"><span class="dot" id="dot"></span><span id="dev">192.168.1.100</span>
     &middot; <button id="togg">simulate offline</button></span>
 </header>
 
@@ -371,7 +371,7 @@ $('go').onclick=async()=>{
 /* offline simulation toggle */
 $('togg').onclick=()=>{
   const off=$('dot').classList.toggle('off');
-  $('dev').textContent=off?'not connected':'ornament.local';
+  $('dev').textContent=off?'not connected':'192.168.1.100';
   $('togg').textContent=off?'simulate online':'simulate offline';
 };
 

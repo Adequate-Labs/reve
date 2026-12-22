@@ -1,7 +1,6 @@
 #include "transfer.h"
 #include <WiFi.h>
 #include <WebServer.h>
-#include <ESPmDNS.h>
 #include <Preferences.h>
 #include <SD_MMC.h>
 #include <vector>
@@ -12,7 +11,7 @@
 static WebServer server(80);
 static Preferences prefs;
 static String wifiSSID, wifiPass, statusText;
-static bool wifiStarted = false, serverRunning = false, mdnsUp = false;
+static bool wifiStarted = false, serverRunning = false;
 static File uploadFile;
 static String uploadPath;
 static bool uploadOk = false;
@@ -196,13 +195,8 @@ void transferInit() {
 bool transferPoll() {
   bool changed = false;
   if (WiFi.status() == WL_CONNECTED) {
-    if (!serverRunning) {
-      mdnsUp = MDNS.begin("ornament");
-      Serial.println(mdnsUp ? "mDNS up: ornament.local" : "mDNS failed");
-      startServer();
-    }
-    String s = "http://" + WiFi.localIP().toString();
-    if (mdnsUp) s += "\nornament.local";
+    if (!serverRunning) startServer();
+    String s = deviceURL();
     if (s != statusText) { statusText = s; changed = true; }
     server.handleClient();
   } else if (wifiStarted && WiFi.status() == WL_CONNECT_FAILED) {
@@ -217,7 +211,6 @@ const String &transferStatus() { return statusText; }
 
 void transferShutdown() {
   if (serverRunning) { server.stop(); serverRunning = false; }
-  if (mdnsUp) { MDNS.end(); mdnsUp = false; }
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);
   wifiStarted = false;
