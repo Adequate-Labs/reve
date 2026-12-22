@@ -30,6 +30,14 @@ and not verified averages):
 | Light sleep, 2 s checks | 5.9 mA |
 | Light sleep, 300 ms checks | 6.4 mA |
 | Light sleep, 300 ms checks, touch chip asleep, motion sensor off | 5.1 mA |
+
+Note on the power chip (AXP2101): register changes persist for as long as
+it has any power — including the battery. Unplugging USB alone does not
+reset it; only removing both USB and battery restores defaults. An
+experiment switching off unused outputs and all PMU interrupts read
+~13 mA in light sleep (worse, not better) and froze the fuel gauge until
+a full power cycle. The Open question below relates: serial-logged reads
+are the way to investigate, not blind register writes.
 | Chip deep sleep, bottom-button wake only, peripherals unchanged | 4.0 mA |
 
 Frequent wake/check cycles add to the light-sleep baseline. Deep sleep
@@ -62,10 +70,7 @@ check the top button through its I/O expander, then sleep again if neither
 button is pressed. The published board pin mapping does not provide an
 ESP32 GPIO for the expander's interrupt output. The motion sensor is
 switched off while asleep (shaking does not wake it anyway), and the
-unused touch controller is put to sleep once at boot. At startup the power
-chip's unused outputs (including the audio supply) and its interrupts are
-switched off — a pending interrupt was holding its signal line low and
-wasting current.
+unused touch controller is put to sleep once at boot.
 
 **Deep sleep** — if the ornament stays asleep for 3 days, it gives up
 waiting and cuts its own power completely. In this state nothing is
