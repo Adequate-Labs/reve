@@ -19,8 +19,8 @@ Configure bit 4 as input in register 3 and non-inverted in register 2.
 BOOT reads low on GPIO0. I2C uses `IIC_SDA` / `IIC_SCL` from `pin_config.h`.
 Keep button polling active while waiting for frames and after SD/video setup failure.
 
-The Memories screen (formerly Videos) uses a vertical carousel with photo/video previews and filenames without extensions. Photos and videos use the same Play/Delete actions.
-See [Settings](settings-plan.md) for dial behavior and [Transfer](transfer.md)
+The Memories screen uses a vertical carousel with photo/video previews and filenames without extensions. Photos and videos use the same Play/Delete actions.
+See [Settings](settings.md) for dial behavior and [Transfer](transfer.md)
 for the upload screen. Serve HTML interaction studies in `mockups/` over localhost;
 follow this spec rather than screenshots of other mockups.
 

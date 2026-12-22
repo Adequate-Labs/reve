@@ -1,56 +1,45 @@
 # Memory Ornament
 
-A round-screen ESP32-S3 device that loops silent videos loaded from a microSD card, with a small button-driven menu and Wi-Fi upload.
+A round-screen device for playing silent photo and video memories from a microSD card.
 
 ## Language
 
-### Video and playback
+**Memory**:
+A photo or video stored on the ornament and shown in the Memories list.
+
+**Photo**:
+A still memory. Slideshow holds it for 15 seconds; Manual holds it until another memory is chosen.
 
 **Video**:
-An AVI file on the SD card whose frames are baseline JPEG images (MJPEG). Always silent, always square or smaller than the 466×466 screen.
-_Avoid_: clip, movie, MP4 (MP4s are inputs for conversion, never played)
-
-**Frame**:
-A single JPEG image inside a video. Found by scanning bytes for the markers `FF D8` (start) and `FF D9` (end), not by reading the AVI structure.
-
-**Slot**:
-One of two shared frame buffers handed between the two CPU cores. A slot cycles through EMPTY → JPEG_READY → PIXEL_READY → EMPTY.
-_Avoid_: buffer, frame buffer
-
-**Pipeline**:
-The split of work where core 0 reads the SD card and decodes slot 0 while core 1 decodes slot 1 and draws both slots to the screen, in frame order.
+A silent moving memory, stored in the device's supported video format. Source videos may need conversion before upload.
 
 **Preview**:
-An 80×80 pixel thumbnail made from the first frame of a video, shown in the Videos list. Cached in PSRAM.
+The thumbnail representing a memory in the Memories list.
 
-### Screens and input
+**Slideshow**:
+Playback mode that advances sequentially through memories and wraps to the beginning.
 
-**Screen**:
-One of the five device states: PLAYBACK, MENU, VIDEOS, SETTINGS, TRANSFER. Menu screens pause video playback.
-_Avoid_: page, view
+**Manual**:
+Playback mode that loops the selected video or holds the selected photo until another memory is chosen.
 
 **Top button**:
-The PWR button, physically at the top in the intended orientation. Read over I2C through the TCA9554 expander. Holding it too long powers the device off in hardware, so menu actions fire on release.
-_Avoid_: power button, button 1
+The upper button, labeled PWR, used to open the menu, advance selections, and confirm actions.
 
 **Bottom button**:
-The BOOT button, physically at the bottom. Read directly on GPIO0, active low.
-_Avoid_: boot button, button 2
+The lower button, labeled BOOT, used to go back or cancel.
 
 **Tap**:
-Releasing a button before 400 ms. A top tap advances the selection (wrapping); a bottom tap goes back.
+A short button press released before the hold action.
 
 **Hold**:
-Keeping a button pressed for at least 400 ms. Only the top button has hold actions: hold selects.
+A brief sustained press of the top button to select or save, distinct from a prolonged power-off hold.
 
-### Wi-Fi transfer
+**Shake to play**:
+The setting that chooses another memory when the awake device is shaken. It does not wake the device.
 
-**Transfer mode**:
-The TRANSFER screen, where the device joins Wi-Fi and serves a web page for uploading videos. The SD card belongs to uploads while in this mode.
+**Wi-Fi Upload**:
+The device screen that enables uploading memories from a browser on the same Wi-Fi network.
+_Avoid_: Transfer (except the internal screen/module name)
 
 **Flasher page**:
-The external web page used to flash firmware and provision Wi-Fi. Talks to the device over USB serial using the Improv protocol.
-_Avoid_: installer, uploader page
-
-**Improv**:
-The serial protocol (`IMPROV` packets) the flasher page uses to hand the device its Wi-Fi credentials. Credentials are stored in flash and reused on boot.
+The computer browser page used to install firmware and configure Wi-Fi over USB, separate from the device's content upload page.

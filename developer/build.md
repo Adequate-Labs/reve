@@ -25,8 +25,6 @@ If script execution is blocked, do not change execution policy automatically. Ru
 & 'arduino-cli' compile --fqbn esp32:esp32:esp32s3:PSRAM=opi,CDCOnBoot=cdc,PartitionScheme=huge_app --libraries 'Arduino/libraries' --build-path './flasher/build/cache' --output-dir './flasher/build' --jobs 0 '.'
 ```
 
-Arduino IDE and CLI builds can use different caches; compare build timings within the same workflow. Source-file splitting does not change firmware upload speed.
-
 ## Browser photo checks
 
 Run `python tools/test_photos.py` from the repo root. This uses local Chrome in headless mode (without a visible window), a temporary browser profile, and a local test server. Use `--browser "path/to/browser.exe"` for another Chromium-based browser.
@@ -37,4 +35,4 @@ If using the direct CLI build instead of `build.ps1`, first regenerate the compr
 
 ## Release firmware
 
-Omit `-CompileOnly` to compile and stage binaries in **committed** `flasher/firmware`. Only do this when preparing a firmware update. See [Transfer](transfer.md) for browser flashing and provisioning.
+Omit `-CompileOnly` to compile and stage binaries in **committed** `flasher/firmware`. Only do this when preparing a firmware update. See [Setup](../docs/setup.md) for browser flashing and Wi-Fi setup, and [Transfer implementation](transfer.md) for the manifest and protocol.
