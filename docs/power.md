@@ -34,26 +34,16 @@ bottom button still wakes instantly on its edge; a top-button wake needs
 the press to overlap a check, i.e. a short press-and-hold rather than a
 quick tap.
 
-**Temporary ESP32 deep-sleep experiment:** auto sleep is overridden to
-10 seconds idle, regardless of the menu setting. After another 15 seconds
-asleep, `TEST_ESP32_DEEP_SLEEP = true` in `sleep.cpp` skips power-chip
-shutdown and enters actual ESP32 deep sleep. Existing suspend/stop hooks
-still turn off the display, stop networking and motion sensing, and release
-the SD card. The power chip and its outputs are otherwise left unchanged.
-Only bottom-button (GPIO0, active low) wake is configured; timer checks stop.
-The top button retains its hardware power-button behavior, not a configured
-ESP32 wake source. Wake starts a fresh boot; the existing cold-power-on-only
-logo should be skipped on an ESP32 deep-sleep wake.
+Auto sleep uses the selected timeout in Settings → Auto sleep. After
+1 day continuously asleep, the ornament shuts down through the power chip.
+The temporary 10-second/15-second timing overrides have been removed.
 
-For comparison, flash this test build, unplug USB, wait about 25 seconds
-without input, and measure steady current directly at the battery. Compare
-with the 0.19 mA power-chip shutdown measurement above, then check bottom-
-button wake. The serial message before entry is `Test: entering ESP32 deep
-sleep; bottom-button wake`. Record the new current separately: the table
-above describes the previous power-chip shutdown, not this experiment.
-Set `TEST_ESP32_DEEP_SLEEP` to false to restore the power-chip shutdown path.
-Normal timings are the selected Auto sleep timeout and shutdown after 3 days
-asleep; both timing overrides remain in place for this test.
+An ESP32 deep-sleep comparison on 2026-12-22 measured about 2.6 mA directly
+at the battery (~18 days from full), versus 0.19 mA for power-chip shutdown.
+The experiment used the existing peripheral suspend/stop hooks, left power-
+chip outputs unchanged, and configured bottom-button GPIO0 wake without
+timer checks. It drew about 14 times more current, so the experiment was
+removed and power-chip shutdown restored.
 
 Note on the power chip (AXP2101): register changes persist for as long as
 it has any power — including the battery. Unplugging USB alone does not
@@ -67,8 +57,8 @@ Investigate with serial-logged reads, not blind register writes.
 **Awake** — normal use. The screen and video playback use most of the
 power; darker videos and lower brightness last longer.
 
-**Asleep** — after the Auto sleep timeout (temporarily overridden as noted
-above), the screen turns off and playback pauses. The `sleep` module owns
+**Asleep** — after the selected Auto sleep timeout, the screen turns off
+and playback pauses. The `sleep` module owns
 this whole cycle: it tracks idle time (`sleepActivity`/`sleepPoll`), suspends
 each subsystem through registered adapters (display, transfer, video —
 resumed in reverse), then enters light sleep. The bottom button wakes it
@@ -83,11 +73,10 @@ ESP32 GPIO for the expander's interrupt output. The motion sensor is
 switched off while asleep (shaking does not wake it anyway), and the
 unused touch controller is put to sleep once at boot.
 
-**Deep sleep** — after the shutdown delay (normally 3 days asleep,
-temporarily 15 seconds), the ornament shuts the board down through the
-power chip. The processor is off, but the battery still supplies 0.19 mA.
-Hold the top button (or plug in USB) to power it back on — it starts up
-like a fresh power-on, not where you left off.
+**Deep sleep** — after 1 day continuously asleep, the ornament shuts the
+board down through the power chip. The processor is off, but the battery
+still supplies 0.19 mA. Tap the top button (or plug in USB) to power it back
+on — it starts up like a fresh power-on, not where you left off.
 
 Waking the display resets the shutdown countdown; the brief timer checks do
 not.
@@ -106,7 +95,7 @@ Avoid letting it run empty: prolonged over-discharge can permanently damage
 a rechargeable lithium battery. Battery protection, if fitted, does not
 make indefinite storage safe.
 
-An immediate Storage mode menu action could avoid the normal 3 days of
+An immediate Storage mode menu action could avoid the normal 1 day of
 light-sleep drain, but would have the same 0.19 mA shutdown drain. Year-long
 storage without maintenance needs substantially lower drain, such as a
 suitable low-leakage battery isolation circuit, while still allowing for
