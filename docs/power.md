@@ -4,65 +4,60 @@ The ornament runs on a small 3.7 V rechargeable battery (1100 mAh — about
 4 watt-hours, similar to a wireless earbud case). A power-management chip
 on the board handles charging and can switch parts of the board off. It
 can report the battery's voltage and charge level, but it cannot measure
-power use directly — the numbers below were measured with a meter during
-USB power.
+power use directly. The readings below were measured directly at the
+battery on 2026-12-22.
 
 ## Battery life
 
-| State | Power used | Estimated runtime |
+| State | Battery current | Estimated runtime from full |
 | --- | --- | --- |
-| Playing a video | 82 mA | ~13 hours |
-| Sitting in a menu | ~50 mA | ~22 hours |
-| Asleep (light sleep, 300 ms button checks) | 5.1 mA | ~9 days |
-| Deep sleep (fully off) | ~1 mA or less | ~5 weeks or more |
+| Running | 100 mA | ~11 hours |
+| Asleep (light sleep, 300 ms button checks) | 4.65 mA, rising to 5 mA during checks | ~9–10 days |
+| Deep sleep (board shut down via power chip) | 0.19 mA (190 µA) | ~8 months |
 
-## Measured sleep currents
+Runtime estimates divide the nominal 1100 mAh capacity by measured current.
+They exclude battery self-discharge, aging, and capacity unavailable before
+low-voltage cutoff. The light-sleep range uses the baseline and button-check
+readings as bounds, not a measured average. These are estimates to depletion,
+not safe storage intervals.
 
-USB meter readings with no battery attached (not battery-side readings,
-and not verified averages):
+## Sleep behavior
 
-| Configuration | USB current |
-| --- | --- |
-| Fully awake polling (earlier design) | 226 mA |
-| Light sleep, 20 ms button checks | 11 mA (earlier run read 56 mA; difference unexplained) |
-| Light sleep, 200 ms checks | ~7 mA |
-| Light sleep, 500 ms checks | 6.2 mA |
-| Light sleep, 2 s checks | 5.9 mA |
-| Light sleep, 300 ms checks | 6.4 mA |
-| Light sleep, 300 ms checks, touch chip asleep, motion sensor off | 5.1 mA |
-
-Note on the power chip (AXP2101): register changes persist for as long as
-it has any power — including the battery. Unplugging USB alone does not
-reset it; only removing both USB and battery restores defaults. An
-experiment switching off unused outputs and all PMU interrupts read
-~13 mA in light sleep (worse, not better) and froze the fuel gauge until
-a full power cycle. The Open question below relates: serial-logged reads
-are the way to investigate, not blind register writes.
-| Chip deep sleep, bottom-button wake only, peripherals unchanged | 4.0 mA |
-
-Frequent wake/check cycles add to the light-sleep baseline. Deep sleep
-saves only ~2 mA over slow light-sleep checks but loses top-button wake,
-instant resume, and adds multi-second boot latency. The board offers no
-route from the expander's interrupt output to an ESP32 GPIO, so periodic
-checks are the only way to wake on the top button while preserving state.
+Frequent wake/check cycles add to the light-sleep baseline. Shutting down
+through the power chip reduces current to 0.19 mA, but loses instant resume
+and requires a fresh boot. The board offers no route from the expander's
+interrupt output to an ESP32 GPIO, so periodic checks are the only way to
+wake on the top button while preserving state in light sleep.
 
 **Current setting:** 300 ms checks (`TOP_CHECK_US` in `sleep.cpp`). The
 bottom button still wakes instantly on its edge; a top-button wake needs
 the press to overlap a check, i.e. a short press-and-hold rather than a
 quick tap.
 
+**Temporary test timings:** auto sleep is overridden to 10 seconds idle,
+regardless of the menu setting, and shutdown follows after 15 seconds asleep.
+Normal timings are the selected Auto sleep timeout and shutdown after 3 days
+asleep.
+
+Note on the power chip (AXP2101): register changes persist for as long as
+it has any power — including the battery. Unplugging USB alone does not
+reset it; only removing both USB and battery restores defaults. An
+experiment switching off unused outputs and all PMU interrupts increased
+light-sleep current and froze the fuel gauge until a full power cycle.
+Investigate with serial-logged reads, not blind register writes.
+
 ## The three power states
 
 **Awake** — normal use. The screen and video playback use most of the
 power; darker videos and lower brightness last longer.
 
-**Asleep** — after the Auto sleep timeout (Settings → Auto sleep), the
-screen turns off and playback pauses. The `sleep` module owns this whole
-cycle: it tracks idle time (`sleepActivity`/`sleepPoll`), suspends each
-subsystem through registered adapters (display, transfer, video — resumed
-in reverse), then enters light sleep. A quick tap of either button wakes it
-up — the bottom button with a quick tap, the top button with a short
-press-and-hold (it is only checked every 300 ms). Shaking does not wake it.
+**Asleep** — after the Auto sleep timeout (temporarily overridden as noted
+above), the screen turns off and playback pauses. The `sleep` module owns
+this whole cycle: it tracks idle time (`sleepActivity`/`sleepPoll`), suspends
+each subsystem through registered adapters (display, transfer, video —
+resumed in reverse), then enters light sleep. The bottom button wakes it
+with a quick tap; the top button needs a short press-and-hold because it
+is only checked every 300 ms. Shaking does not wake it.
 The video worker is blocked and both processor cores enter ESP32 light
 sleep, retaining memory so playback resumes instantly. The bottom button
 wakes the processor directly. A timer wakes it every 300 ms to briefly
@@ -72,15 +67,34 @@ ESP32 GPIO for the expander's interrupt output. The motion sensor is
 switched off while asleep (shaking does not wake it anyway), and the
 unused touch controller is put to sleep once at boot.
 
-**Deep sleep** — if the ornament stays asleep for 3 days, it gives up
-waiting and cuts its own power completely. In this state nothing is
-running, so it can sit in a drawer for weeks. Hold the top button (or
-plug in USB) to power it back on — it starts up like a fresh power-on,
-not where you left off.
+**Deep sleep** — after the shutdown delay (normally 3 days asleep,
+temporarily 15 seconds), the ornament shuts the board down through the
+power chip. The processor is off, but the battery still supplies 0.19 mA.
+Hold the top button (or plug in USB) to power it back on — it starts up
+like a fresh power-on, not where you left off.
 
-Waking the display resets the 3-day countdown; the brief timer checks do
-not. Total unattended battery life needs remeasurement with the
-timer-assisted light-sleep mode.
+Waking the display resets the shutdown countdown; the brief timer checks do
+not.
+
+## Battery storage
+
+At 0.19 mA, shutdown consumes about 4.56 mAh per day, or 137 mAh per
+30 days. A nominally half-charged 1100 mAh battery would reach depletion
+in roughly 4 months from this drain alone. Actual time will be shorter
+once self-discharge and reduced usable capacity are included.
+
+Do not leave the connected battery uncharged between holiday seasons.
+For storage without disconnecting it, shut down promptly, store it around
+half charged in a cool, dry place, and check/recharge it every 1–2 months.
+Avoid letting it run empty: prolonged over-discharge can permanently damage
+a rechargeable lithium battery. Battery protection, if fitted, does not
+make indefinite storage safe.
+
+An immediate Storage mode menu action could avoid the normal 3 days of
+light-sleep drain, but would have the same 0.19 mA shutdown drain. Year-long
+storage without maintenance needs substantially lower drain, such as a
+suitable low-leakage battery isolation circuit, while still allowing for
+the battery's own self-discharge.
 
 ## Open question: top-button wake after long sleep
 
@@ -95,8 +109,6 @@ by the 300 ms timer checks). Suspects, in order:
   500 ms → 300 ms; a wake still needs a ~1 s press-and-hold, and holding
   too long risks the hardware power-cut (ADR-0006).
 
-If the top button still fails after these fixes: serial-log the
-`expanderRead()` result during a wake attempt, and re-measure the light-
-sleep current at 300 ms (last figures: 6.2 mA @ 500 ms, ~7 mA @ 200 ms).
-A dead USB-serial port is not conclusive — the port can enumerate while
-the ESP32 is off.
+If the top button still fails after these fixes, serial-log the
+`expanderRead()` result during a wake attempt. A dead USB-serial port is
+not conclusive — the port can enumerate while the ESP32 is off.
