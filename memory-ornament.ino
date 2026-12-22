@@ -148,10 +148,15 @@ int holdProgress(int i, uint32_t now) {
 // Battery glyph + % centered near the bottom edge, drawn on every menu
 // screen (drawMenuControls runs on all of them; playback never calls it).
 // Hidden when the PMU didn't answer powerBatteryPercent (-1).
-void drawBattery() {
+static uint32_t lastBattPoll = 0;
+static int shownBattPct = -1;       // what the strip last displayed
+static bool shownBattChg = false;
+bool drawBattery() {
   int battPct = powerBatteryPercent();
-  if (battPct < 0) return;
+  if (battPct < 0) return false;
+  shownBattPct = battPct;
   bool chg = powerCharging();
+  shownBattChg = chg;
   String label = chg ? "Charging" : String(constrain(battPct, 0, 100)) + "%";
   int16_t x1, y1;
   uint16_t w, h;
@@ -173,6 +178,7 @@ void drawBattery() {
     }
   }
   leftText(label.c_str(), x + 34, y, 1, COL_MUTED);
+  return true;
 }
 
 void drawMenuControls() {
@@ -594,6 +600,14 @@ void setup() {
 void loop() {
   pollButtons();
   improvPoll();
+  // Menus only redraw on button presses; poll the battery state and
+  // repaint the strip when it changes so it can't go stale.
+  if (screen != PLAYBACK && millis() - lastBattPoll >= 2000) {
+    lastBattPoll = millis();
+    int p = powerBatteryPercent();
+    if (p >= 0 && (p != shownBattPct || powerCharging() != shownBattChg) && drawBattery())
+      ui->flush();
+  }
   if (screen == TRANSFER) {
     sleepActivity();                    // don't sleep mid-upload
     if (transferPoll()) drawMenu();
