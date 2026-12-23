@@ -10,7 +10,7 @@ The ornament runs from USB or its 3.7 V rechargeable battery. Connect USB to cha
 | **Asleep** | Auto sleep turns the display off and pauses playback, preserving your place. | Tap bottom **BOOT**, or briefly press and hold top **PWR**. |
 | **Powered down** | After one day continuously asleep, the device shuts the board down. This is also called “deep sleep” in firmware logs. | Tap top **PWR** or connect USB. It starts with a fresh boot. |
 
-Choose the idle timeout in **Settings → Auto sleep**; the default is 30 minutes. Buttons and detected shakes reset the timer. Playback alone does not keep the device awake. Wi-Fi Upload prevents auto sleep while that screen is open, so leave it when finished.
+Choose the idle timeout in **Settings → Auto sleep**; the default is 2 minutes. Buttons and detected shakes reset the timer. Playback alone does not keep the device awake. Wi-Fi Upload prevents auto sleep while that screen is open, so leave it when finished.
 
 Shaking cannot wake the device. A quick top-button tap can be missed during sleep; use a brief press-and-hold or tap bottom instead. Release top once awake, since a prolonged hold can trigger hardware power-off. If top does not wake the display, try bottom.
 

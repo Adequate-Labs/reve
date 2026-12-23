@@ -10,7 +10,7 @@ User-facing options and interaction: [Controls and settings](../docs/controls.md
 | --- | --- | --- |
 | `brightness` | 1–10 | `applyBrightness()`, mapped to panel brightness 26–255 |
 | `playback` | 0 Slideshow, 1 Manual; default 0 | `videoSlideshow()` |
-| `sleep` | Index 0–8 into `SLEEP_OPTS` / `SLEEP_MS`; default 5 (30 min) | `sleepSetTimeoutMs()` |
+| `sleep` | Index 0–8 into `SLEEP_OPTS` / `SLEEP_MS`; default 2 (2 min) | `sleepSetTimeoutMs()` |
 | `shakeVideo` | 0 Random, 1 Next, 2 Off; default 0 | Sketch selection policy |
 | `shakeSens` | 1–10; default 5 | `motionSetSensitivity()` |
 

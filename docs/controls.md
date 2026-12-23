@@ -32,9 +32,9 @@ Open **Settings**, tap top to choose a row, and hold top to edit. Tap top to cyc
 | --- | --- |
 | **Brightness** | 1–10. Changes preview immediately; cancel restores the saved level. Lower brightness saves power. |
 | **Playback** | **Slideshow** (default) advances sequentially through the catalog and wraps. Each video plays once; each photo stays visible for 15 seconds after its fade. **Manual** loops the selected video or holds the selected photo until you choose another item or shake. |
-| **Auto sleep** | 30 sec, 1 min, 2 min, 5 min, 15 min, **30 min** (default), 1 hour, 1 day, or Never. Button activity and detected shakes reset the idle timer. |
+| **Auto sleep** | 30 sec, 1 min, **2 min** (default), 5 min, 15 min, 30 min, 1 hour, 1 day, or Never. Button activity and detected shakes reset the idle timer. |
 | **Shake to play** | **Random** (default) chooses a different memory; **Next** advances to the next item; **Off** disables shake selection. Applies only during playback. |
-| **Shake Sensitivity** | 1–10, default 5. Higher values respond to gentler shakes. This does not enable shake-to-wake. |
+| **Shake Sensitivity** | 1–10, default 5. Higher values respond to gentler shakes. |
 
 Photo display time excludes time in menus, Wi-Fi Upload, and sleep. With a single memory, a video loops and a photo stays visible. Videos are silent; playback speed depends on decoding speed rather than the source video's timing.
 

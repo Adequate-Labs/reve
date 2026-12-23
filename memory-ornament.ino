@@ -33,7 +33,7 @@ static int selectedSetting = 0;
 static int setBright = 8;      // 1..10
 static int editValue = 5;
 static int setPlayback = 0;    // 0 Slideshow, 1 Manual
-static int setSleep = 5;       // index into SLEEP_OPTS (default 30 min)
+static int setSleep = 2;       // index into SLEEP_OPTS (default 2 min)
 static int setShakeVideo = 0;  // 0 Random, 1 Next, 2 Off
 static int setShakeSens = 5;   // 1..10
 static bool editingSens = false;
@@ -540,13 +540,13 @@ void setup() {
     // v1 stored the old 6-option index; remap it once so saved choices keep meaning
     if (settings.getInt("sleepV", 1) == 1) {
       const int remap[] = {0, 3, 5, 6, 7, 8};
-      setSleep = sleepRaw < 0 ? 5 : remap[constrain(sleepRaw, 0, 5)];
+      setSleep = sleepRaw < 0 ? 2 : remap[constrain(sleepRaw, 0, 5)];
       settings.end();
       settings.begin("settings", false);
       settings.putInt("sleep", setSleep);
       settings.putInt("sleepV", 2);
     } else {
-      setSleep = sleepRaw < 0 ? 5 : constrain(sleepRaw, 0, 8);
+      setSleep = sleepRaw < 0 ? 2 : constrain(sleepRaw, 0, 8);
     }
     setShakeVideo = constrain(settings.getInt("shakeVideo", 0), 0, 2);
     // v1 could save brightness low enough to kill the backlight; force a
