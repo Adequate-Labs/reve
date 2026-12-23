@@ -30,6 +30,7 @@ jobs:
           mkdir site
           cp flasher/index.html flasher/manifest.json site/
           cp -r flasher/firmware site/firmware
+          cp -r flasher/esp-web-tools site/esp-web-tools
 
       - uses: actions/upload-pages-artifact@v3
         with:
