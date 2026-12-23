@@ -4,6 +4,15 @@ The ornament runs from USB or its 3.7 V rechargeable battery. Connect USB to cha
 
 ## Power states
 
+```mermaid
+stateDiagram-v2
+    Awake --> Asleep : idle timeout
+    Awake --> Powered down : hold PWR
+    Asleep --> Awake : tap BOOT or hold PWR
+    Asleep --> Powered down : 1 day
+    Powered down --> Awake : tap PWR or connect USB
+```
+
 | State | What happens | How to resume |
 | --- | --- | --- |
 | **Awake** | Normal playback or menu use. | Already running. |
