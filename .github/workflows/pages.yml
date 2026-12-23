@@ -25,9 +25,15 @@ jobs:
 
       - uses: actions/configure-pages@v5
 
+      - name: Stage site files
+        run: |
+          mkdir site
+          cp flasher/index.html flasher/manifest.json site/
+          cp -r flasher/firmware site/firmware
+
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: flasher
+          path: site
 
       - id: deployment
         uses: actions/deploy-pages@v4
