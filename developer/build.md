@@ -35,4 +35,4 @@ If using the direct CLI build instead of `build.ps1`, first regenerate the compr
 
 ## Release firmware
 
-Omit `-CompileOnly` to compile and stage binaries in **committed** `flasher/firmware`. Only do this when preparing a firmware update. See [Setup](../docs/setup.md) for browser flashing and Wi-Fi setup, and [Transfer implementation](transfer.md) for the manifest and protocol.
+Omit `-CompileOnly` to compile and stage binaries in **committed** `flasher/firmware`. Only do this when preparing a firmware update — pushing to `main` publishes them to GitHub Pages. See [Setup](../docs/setup.md) for browser flashing and Wi-Fi setup, and [Transfer implementation](transfer.md) for the manifest and protocol.

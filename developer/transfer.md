@@ -49,4 +49,4 @@ Videos seek in 1/15-second steps through at most 180 seconds, render the selecte
 
 ## Browser flasher
 
-`flasher/index.html` uses ESP Web Tools over Web Serial. `manifest.json` maps release binaries to flash offsets: bootloader at `0x0`, partitions at `0x8000`, boot_app0 at `0xE000`, sketch at `0x10000`. `flasher/firmware` is committed so it can be served as a static site. See [Build and release](build.md) before updating those binaries.
+`flasher/index.html` uses ESP Web Tools over Web Serial. `manifest.json` maps release binaries to flash offsets: bootloader at `0x0`, partitions at `0x8000`, boot_app0 at `0xE000`, sketch at `0x10000`. `flasher/firmware` is committed so it can be served as a static site. GitHub Actions deploys `flasher/` to GitHub Pages (`.github/workflows/pages.yml`) on pushes to `main`. See [Build and release](build.md) before updating those binaries.
