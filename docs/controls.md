@@ -44,4 +44,4 @@ Shake selection has a short cooldown to avoid repeatedly switching during one mo
 
 Auto sleep turns the screen off and pauses playback. Tap bottom to wake, or briefly press and hold top; a very quick top tap can be missed. The wake press does not also navigate a menu. Shaking does not wake the device.
 
-After one day continuously asleep, the device powers down and the next start is a fresh boot. See [Power and storage](power.md) for charging, runtime estimates, and long-term care.
+After three days continuously asleep, the device enters deep sleep and the next start is a fresh boot. See [Power and storage](power.md) for charging, runtime estimates, and long-term care.

@@ -19,7 +19,7 @@ Suspend runs in registration order. Failure rolls back already-suspended adapter
 
 Light sleep retains RAM and playback state. Bottom is GPIO0, an immediate low-level wake source. Top is read through an I/O expander without a published interrupt route to an ESP32 GPIO, so `TOP_CHECK_US=300000` wakes the processor to check it every 300 ms. The motion sensor is suspended; shaking cannot wake the device. The unused touch controller is put to sleep once at boot, retaining its object so its destructor does not deinitialize the shared I2C bus.
 
-After `ESCALATE_MS=24 h` continuously asleep, stop hooks release SD and `powerShutdown()` requests AXP2101 board shutdown. If it returns, the fallback is ESP32 deep sleep without wake sources. Ordinary board shutdown wakes through PWR or USB and cold-boots; it is not state-preserving ESP32 deep sleep.
+After `ESCALATE_MS=72 h` continuously asleep, stop hooks release SD and `powerShutdown()` requests AXP2101 board shutdown. If it returns, the fallback is ESP32 deep sleep without wake sources. Ordinary board shutdown wakes through PWR or USB and cold-boots; it is not state-preserving ESP32 deep sleep.
 
 On light-sleep exit, disable wake sources, resume adapters, consume the wake press until release, reset button state, and restart the activity clock. Timer-only button checks do not reset the shutdown countdown. Sleep API errors return to the UI rather than an awake polling loop.
 
