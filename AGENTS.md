@@ -39,6 +39,6 @@ Arduino firmware for the Waveshare ESP32-S3-Touch-AMOLED-1.75 (466×466 round di
 | Architecture rationale | [Decision records](developer/adr/) — preserve history and check status; proposed records are not implemented features |
 | User terminology | [Glossary](GLOSSARY.md) |
 | Open bugs, verification work, feature ideas | [Backlog](TODO.md) |
-| Device operation | [Quick start](README.md), [setup](docs/setup.md), [uploads](docs/transfer.md), [controls/settings](docs/controls.md), [power/storage](docs/power.md) |
+| Device operation | [Quick start](README.md), [assembly](docs/assembly.md), [setup](docs/setup.md), [uploads](docs/transfer.md), [controls/settings](docs/controls.md), [power/storage](docs/power.md) |
 
 ADRs retain historical descriptions and paths as recorded. Current upload interface details live in `developer/transfer.md`, including the contract previously documented in `docs/transfer.md`.
