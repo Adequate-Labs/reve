@@ -1,12 +1,12 @@
-# Memory Ornament
+# Reve Memory Ornament
 
-A round-screen photo and video player built on the Waveshare ESP32-S3-Touch-AMOLED-1.75. It plays silent memories from a microSD card, with button controls, shake-to-play, and browser-based Wi-Fi uploads.
+An open-source holiday ornament for replaying your favorite moments. It features browser-based media uploading with automatic conversion, motion controls, and an auto-sleep timer.  
 
 ## Quick start
 
-You need a FAT32 microSD card, a USB data cable, and a computer running Chrome or Edge for initial setup. Wi-Fi uploads require a 2.4 GHz network shared with your phone or computer.
+You need a FAT32 microSD card, a USB cable, and a computer running Chrome or Edge for initial setup. Wi-Fi uploads require a 2.4 GHz network shared with your phone or computer.
 
-1. **Set up the device.** With power off, insert the microSD card and connect USB. If firmware is not installed, open the [flasher page](flasher/index.html) through an HTTPS or localhost web server, choose **Install / Update Firmware**, and select the device's serial port. Follow [Setup and Wi-Fi](docs/setup.md) for the full process.
+1. **Set up the device.** With power off, insert the microSD card into the Waveshare display and connect USB, open the [flasher page](https://adequate-labs.github.io/reve/), choose **Install / Update Firmware**, and select the device's serial port. Follow [Setup and Wi-Fi](docs/setup.md) for the full process.
 2. **Save your Wi-Fi network.** After installation, use the flasher's Wi-Fi setup prompt to send your network name and password over USB.
 3. **Open Wi-Fi Upload.** Tap the top **PWR** button to open the menu. Tap it to move down to **Wi-Fi Upload**, then hold briefly to select. On your phone or computer, open the `http://` IP address shown on the ornament.
 4. **Add memories.** Pick photos or videos, optionally crop or trim with **Edit**, then press **Upload**. Keep the device on Wi-Fi Upload until the batch finishes. See [Adding photos and videos](docs/transfer.md).

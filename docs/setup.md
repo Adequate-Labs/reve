@@ -14,7 +14,7 @@ If the device already plays memories and has the right Wi-Fi saved, go straight 
 Flashing writes the device software over USB; it is separate from adding photos and videos.
 
 1. Connect the ornament to the computer over USB.
-2. Open the [flasher page](../flasher/index.html) served over HTTPS or localhost. Opening the HTML file directly from disk is not sufficient. If running the repository locally, run `npx serve flasher` from its root and open the localhost address printed by the command. This requires Node.js and may prompt to download the server package.
+2. Open the [flasher page](https://adequate-labs.github.io/reve/) in Chrome or Edge. It is hosted on GitHub Pages and requires no local setup. (When developing changes to the flasher itself, serve the `flasher/` folder over localhost instead — for example `npx serve flasher` — since opening the HTML file directly from disk does not work.)
 3. Click **Install / Update Firmware**, allow serial access, and select the ornament's serial port.
 4. Follow the installation prompts. Keep USB connected until installation completes and the device restarts.
 5. When offered Wi-Fi setup, enter your network name and password.
