@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Memory Ornament — Controls</title>
+<style>
+  :root{
+    --ivory:#eef0e9; --card:#fbfbf8; --sage:#aac9a6; --sage-dim:#d5e4d2;
+    --ink:#31402f; --muted:#8b9a88; --bezel:#2e3830; --line:#dfe5da;
+    --gold:#d9a441;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ivory);color:var(--ink);
+    font-family:system-ui,"Segoe UI",sans-serif;display:flex;
+    align-items:center;justify-content:center;min-height:100vh}
+
+  .tile{position:relative;width:960px;height:600px;flex:0 0 auto;
+    border-radius:32px;background:var(--card);
+    box-shadow:0 24px 60px rgba(50,70,50,.2);overflow:hidden;
+    transform:scale(min(1,calc(94vw/960)))}
+
+  /* device: same rig as the other mockups */
+  .watch{position:absolute;left:86px;top:110px;width:380px;height:380px}
+  .bezel{position:absolute;inset:0;border-radius:50%;background:var(--bezel);
+    box-shadow:0 12px 30px rgba(50,70,50,.25)}
+  canvas{position:absolute;inset:12px;width:356px;height:356px;border-radius:50%}
+
+  /* physical buttons: gold pills through the rim, radial orientation.
+     PWR at -30deg (2 o'clock), BOOT at +30deg (4 o'clock). */
+  .btn{position:absolute;left:50%;top:50%;width:30px;height:62px;
+    margin:-31px -15px;border-radius:12px;
+    background:repeating-linear-gradient(0deg,var(--gold) 0 5px,#b9832f 5px 7px);
+    box-shadow:inset 0 -3px 0 rgba(0,0,0,.15), 0 2px 6px rgba(0,0,0,.3)}
+  .btn.pwr{transform:rotate(60deg) translateY(-184px) rotate(90deg)}
+  .btn.boot{transform:rotate(120deg) translateY(-184px) rotate(90deg)}
+
+  /* leader lines */
+  svg.wires{position:absolute;inset:0;width:100%;height:100%;
+    pointer-events:none}
+
+  .callout{position:absolute;left:586px;width:330px;background:var(--ivory);
+    border:1px solid var(--line);border-radius:16px;padding:14px 18px}
+  .c-top{top:136px}
+  .c-bot{top:362px}
+  .callout .who{font-size:.68rem;letter-spacing:.22em;color:var(--muted);
+    font-weight:700;margin-bottom:8px}
+  .callout ul{margin:0;padding:0;list-style:none;font-size:.85rem;line-height:1.9}
+  .callout li{white-space:nowrap}
+  .callout .k{display:inline-block;min-width:80px;color:#4c6a48;font-weight:650}
+</style>
+</head>
+<body>
+<div class="tile">
+  <div class="watch">
+    <div class="bezel"></div>
+    <canvas id="ui" width="466" height="466"></canvas>
+    <div class="btn pwr"></div>
+    <div class="btn boot"></div>
+  </div>
+
+  <svg class="wires" viewBox="0 0 960 600" preserveAspectRatio="none">
+    <g stroke="#8b9a88" stroke-width="1.5" fill="none">
+      <line x1="449" y1="200" x2="586" y2="200"/>
+      <circle cx="449" cy="200" r="3.5" fill="#8b9a88"/>
+      <line x1="449" y1="400" x2="586" y2="400"/>
+      <circle cx="449" cy="400" r="3.5" fill="#8b9a88"/>
+    </g>
+  </svg>
+
+  <div class="callout c-top">
+    <div class="who">PWR · TOP BUTTON</div>
+    <ul>
+      <li><span class="k">Tap</span> Navigate / menu</li>
+      <li><span class="k">Hold ~0.4 s</span> Select</li>
+      <li><span class="k">Long hold</span> Power on/off</li>
+    </ul>
+  </div>
+
+  <div class="callout c-bot">
+    <div class="who">BOOT · BOTTOM BUTTON</div>
+    <ul>
+      <li><span class="k">Tap</span> Back</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+// Firmware palette (RGB565 -> CSS, from developer/ui-style.md)
+const COL_BG='#e8eae0', COL_CARD='#ffffff', COL_ACCENT='#b0d5ac',
+      COL_TEXT='#333430', COL_MUTED='#8c8c8c',
+      COL_PROG='#4f9170', COL_PROGBG='#d1d7cc', COL_GLYPH='#37574a';
+
+function rr(ctx,x,y,w,h,r,col){ctx.fillStyle=col;ctx.beginPath();
+  ctx.roundRect(x,y,w,h,r);ctx.fill();}
+function text(ctx,s,x,y,px,col,align='center'){
+  ctx.fillStyle=col;ctx.font=`700 ${px}px "Segoe UI",sans-serif`;
+  ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillText(s,x,y);}
+
+// Menu screen per ui-style.md: title y=112; pills 268x59 r=29 x=99,
+// y = 151 + i*73; hold arc + check glyph (top), back arrow (bottom);
+// battery footer at y=415.
+function drawMenu(ctx){
+  ctx.fillStyle=COL_BG;ctx.fillRect(0,0,466,466);
+  text(ctx,'Menu',233,112,20,COL_MUTED);
+
+  ['Memories','Settings','Wi-Fi Upload'].forEach((s,i)=>{
+    const y=151+i*73, sel=i===0;
+    rr(ctx,99,y,268,59,29,sel?COL_ACCENT:COL_CARD);
+    text(ctx,s,233,y+30,18,COL_TEXT);
+  });
+
+  // hold arc (top button, -41deg..-16deg) + check glyph at y=135
+  ctx.strokeStyle=COL_PROGBG;ctx.lineWidth=5;
+  ctx.beginPath();ctx.arc(233,233,216,-41*Math.PI/180,-16*Math.PI/180);ctx.stroke();
+  ctx.strokeStyle=COL_GLYPH;ctx.lineWidth=2.5;
+  ctx.beginPath();ctx.moveTo(398,135);ctx.lineTo(404,141);ctx.lineTo(414,128);ctx.stroke();
+
+  // back glyph at y=331
+  ctx.beginPath();ctx.moveTo(410,325);ctx.lineTo(402,331);ctx.lineTo(410,337);
+  ctx.moveTo(402,331);ctx.lineTo(414,331);ctx.stroke();
+
+  // battery footer: 26x13 r=4 glyph + % at y=415
+  ctx.strokeStyle=COL_MUTED;ctx.lineWidth=2;
+  ctx.beginPath();ctx.roundRect(202,408,26,13,4);ctx.stroke();
+  ctx.fillStyle=COL_MUTED;
+  ctx.beginPath();ctx.roundRect(229.5,412,3,5,1.5);ctx.fill();
+  ctx.fillStyle=COL_PROG;
+  ctx.beginPath();ctx.roundRect(205,411,14,7,2);ctx.fill();
+  text(ctx,'72%',252,415,15,COL_MUTED,'left');
+}
+
+drawMenu(document.getElementById('ui').getContext('2d'));
+</script>
+</body>
+</html>

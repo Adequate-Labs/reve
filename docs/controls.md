@@ -2,6 +2,8 @@
 
 The two buttons are on the right edge: **PWR** at the top and **BOOT** at the bottom. This firmware uses buttons, not touch input.
 
+![Button controls: PWR tap navigates, short hold selects, long hold powers on or off; BOOT tap goes back](controls.png)
+
 ## Navigation
 
 | Action | Result |
