@@ -21,6 +21,13 @@ $fqbn     = 'esp32:esp32:esp32s3:PSRAM=opi,CDCOnBoot=cdc,PartitionScheme=huge_ap
 $libs     = $LibrariesPath
 $buildDir = Join-Path $PSScriptRoot 'build'
 $fwDir    = Join-Path $PSScriptRoot 'firmware'
+$prefixMaps = foreach ($entry in @(@($sketch, '/src'), @($libs, '/libraries'), @($env:USERPROFILE, '/user'))) {
+  if (!$entry[0]) { continue }
+  foreach ($prefix in @($entry[0].Replace('\', '/'), $entry[0].Replace('/', '\')) | Select-Object -Unique) {
+    '"-ffile-prefix-map=' + $prefix + '=' + $entry[1] + '"'
+  }
+}
+$buildFlags = $prefixMaps -join ' '
 
 # Regenerate the gzipped upload page when its readable source changed.
 $pageSrc = Join-Path $sketch 'transfer_page.h'
@@ -29,7 +36,7 @@ if (!(Test-Path $pageGz) -or (Get-Item $pageSrc).LastWriteTime -gt (Get-Item $pa
   python (Join-Path $sketch 'tools/page_gz.py') $pageSrc $pageGz
 }
 
-& $cli compile --fqbn $fqbn --libraries $libs --build-path (Join-Path $buildDir 'cache') --output-dir $buildDir --jobs 0 $sketch
+& $cli compile --fqbn $fqbn --libraries $libs --build-property "compiler.c.extra_flags=$buildFlags" --build-property "compiler.cpp.extra_flags=$buildFlags" --build-path (Join-Path $buildDir 'cache') --output-dir $buildDir --jobs 0 $sketch
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 if ($CompileOnly) { return }
 

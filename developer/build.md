@@ -24,8 +24,17 @@ If script execution is blocked, do not change execution policy automatically. Ru
 ```powershell
 $cli = Join-Path $env:LOCALAPPDATA 'Programs/Arduino IDE/resources/app/lib/backend/resources/arduino-cli.exe'
 $libs = if ($env:ARDUINO_LIBRARIES_PATH) { $env:ARDUINO_LIBRARIES_PATH } else { Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Arduino/libraries' }
-& $cli compile --fqbn esp32:esp32:esp32s3:PSRAM=opi,CDCOnBoot=cdc,PartitionScheme=huge_app --libraries $libs --build-path './flasher/build/cache' --output-dir './flasher/build' --jobs 0 .
+$prefixMaps = foreach ($entry in @(@((Get-Location).Path, '/src'), @($libs, '/libraries'), @($env:USERPROFILE, '/user'))) {
+  if (!$entry[0]) { continue }
+  foreach ($prefix in @($entry[0].Replace('\', '/'), $entry[0].Replace('/', '\')) | Select-Object -Unique) {
+    '"-ffile-prefix-map=' + $prefix + '=' + $entry[1] + '"'
+  }
+}
+$buildFlags = $prefixMaps -join ' '
+& $cli compile --fqbn esp32:esp32:esp32s3:PSRAM=opi,CDCOnBoot=cdc,PartitionScheme=huge_app --libraries $libs --build-property "compiler.c.extra_flags=$buildFlags" --build-property "compiler.cpp.extra_flags=$buildFlags" --build-path './flasher/build/cache' --output-dir './flasher/build' --jobs 0 .
 ```
+
+Both build commands use compiler prefix maps to replace checkout, library, and home paths in compiled diagnostics with `/src`, `/libraries`, and `/user`. This keeps personal paths out of published firmware. Arduino IDE builds do not automatically apply these flags; use this workflow for releases and check binaries before publishing.
 
 The boot-logo generator also accepts `ARDUINO_LIBRARIES_PATH`; otherwise its font lookup uses `Documents/Arduino/libraries` under the home folder. Pass the font path as its first argument for a different location.
 
