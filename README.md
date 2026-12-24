@@ -32,3 +32,7 @@ Use the **Memories** menu to play or delete one item, and **Settings** for brigh
 ## Development
 
 See [AGENTS.md](AGENTS.md) for build instructions and module ownership. Developer references live in `developer/`.
+
+## License
+
+Original project code is available under the [MIT License](LICENSE). Third-party code, fonts, tools, and hardware drawings remain subject to their respective licenses.

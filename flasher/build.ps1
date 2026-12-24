@@ -1,12 +1,24 @@
 # Compiles the sketch and stages the firmware binaries esp-web-tools needs.
-param([switch]$CompileOnly)
+param(
+  [switch]$CompileOnly,
+  [string]$CliPath,
+  [string]$LibrariesPath = $env:ARDUINO_LIBRARIES_PATH
+)
 
 $ErrorActionPreference = 'Stop'
 
-$cli      = 'arduino-cli'
-$sketch   = '.'
+if (!$CliPath) {
+  $bundledCli = "$env:LOCALAPPDATA/Programs/Arduino IDE/resources/app/lib/backend/resources/arduino-cli.exe"
+  $CliPath = if (Test-Path $bundledCli) { $bundledCli } else { 'arduino-cli' }
+}
+if (!$LibrariesPath) {
+  $LibrariesPath = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Arduino/libraries'
+}
+
+$cli      = $CliPath
+$sketch   = Split-Path $PSScriptRoot -Parent
 $fqbn     = 'esp32:esp32:esp32s3:PSRAM=opi,CDCOnBoot=cdc,PartitionScheme=huge_app'
-$libs     = 'Arduino/libraries'
+$libs     = $LibrariesPath
 $buildDir = Join-Path $PSScriptRoot 'build'
 $fwDir    = Join-Path $PSScriptRoot 'firmware'
 

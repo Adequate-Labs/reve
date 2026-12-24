@@ -17,13 +17,17 @@ From the repo root in PowerShell:
 ./flasher/build.ps1 -CompileOnly
 ```
 
-The script uses the local CLI/library paths below, a persistent intermediate cache in ignored `flasher/build/cache`, and `--jobs 0` for available CPU cores. Exported binaries go to `flasher/build`.
+The script locates the checkout relative to itself and uses the Arduino IDE's per-user bundled CLI when installed, otherwise `arduino-cli` on `PATH`. Libraries default to `Arduino/libraries` under the Windows Documents folder. Override these with `-CliPath` and `-LibrariesPath`; the `ARDUINO_LIBRARIES_PATH` environment variable also sets the library location. It uses a persistent intermediate cache in ignored `flasher/build/cache` and `--jobs 0` for available CPU cores. Exported binaries go to `flasher/build`.
 
-If script execution is blocked, do not change execution policy automatically. Run the CLI directly:
+If script execution is blocked, do not change execution policy automatically. Run the CLI directly from the repo root (set `$cli` to `arduino-cli` if using a standalone installation):
 
 ```powershell
-& 'arduino-cli' compile --fqbn esp32:esp32:esp32s3:PSRAM=opi,CDCOnBoot=cdc,PartitionScheme=huge_app --libraries 'Arduino/libraries' --build-path './flasher/build/cache' --output-dir './flasher/build' --jobs 0 '.'
+$cli = Join-Path $env:LOCALAPPDATA 'Programs/Arduino IDE/resources/app/lib/backend/resources/arduino-cli.exe'
+$libs = if ($env:ARDUINO_LIBRARIES_PATH) { $env:ARDUINO_LIBRARIES_PATH } else { Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Arduino/libraries' }
+& $cli compile --fqbn esp32:esp32:esp32s3:PSRAM=opi,CDCOnBoot=cdc,PartitionScheme=huge_app --libraries $libs --build-path './flasher/build/cache' --output-dir './flasher/build' --jobs 0 .
 ```
+
+The boot-logo generator also accepts `ARDUINO_LIBRARIES_PATH`; otherwise its font lookup uses `Documents/Arduino/libraries` under the home folder. Pass the font path as its first argument for a different location.
 
 ## Browser photo checks
 

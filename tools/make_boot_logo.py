@@ -8,11 +8,14 @@ Default font is Montserrat-Medium (SIL OFL) from the bundled lvgl scripts.
 Renders 4x oversize and downsamples for smooth edges.
 """
 
+import os
 import sys
+from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
-FONT = sys.argv[1] if len(sys.argv) > 1 else (
-    "Arduino/libraries/lvgl/scripts/built_in_font/Montserrat-Medium.ttf")
+LIBRARIES = Path(os.environ.get("ARDUINO_LIBRARIES_PATH", Path.home() / "Documents/Arduino/libraries"))
+FONT = sys.argv[1] if len(sys.argv) > 1 else str(
+    LIBRARIES / "lvgl/scripts/built_in_font/Montserrat-Medium.ttf")
 TEXT = sys.argv[2] if len(sys.argv) > 2 else "r\u00eave"
 PX = int(sys.argv[3]) if len(sys.argv) > 3 else 56
 OUT = sys.argv[4] if len(sys.argv) > 4 else "boot_logo_glyph.h"
