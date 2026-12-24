@@ -88,7 +88,7 @@ static void improvRpc(uint8_t *d, uint8_t len) {
       if (WiFi.status() == WL_CONNECTED) improvResult(0x02, {deviceURL()});
       break;
     case 0x03:                                      // request device info
-      improvResult(0x03, {"memory-ornament", "1.0", "esp32-s3", "Memory Ornament"});
+      improvResult(0x03, {"memory-ornament", "1.0", "esp32-s3", "Rêve"});
       break;
     default: improvError(0x02);
   }

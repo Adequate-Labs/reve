@@ -6,7 +6,7 @@
 static const char TRANSFER_PAGE[] PROGMEM = R"PAGE(
 <!DOCTYPE html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Memory Ornament</title><style>
+<title>Rêve</title><style>
 :root{--bg:#eef0e9;--surface:#fbfbf8;--ink:#2b352b;--muted:#7d8a7a;--line:#dfe3d8;
  --accent:#5f8a6f;--accent-ink:#3c5a46;--danger:#b2543f}
 *{box-sizing:border-box}
@@ -94,7 +94,7 @@ h2{font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
 #hr{right:-2px}#hr::after{transform:rotate(-45deg)}
 </style></head><body>
 <div class="page">
-<header><span class="wordmark">Memory Ornament</span>
+<header><span class="wordmark">Rêve</span>
  <span class="status"><span class="dot"></span><span id="dev"></span></span></header>
 <div id="picker">
 <section>
