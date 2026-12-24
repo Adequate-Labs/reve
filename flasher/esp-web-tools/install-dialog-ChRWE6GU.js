@@ -582,7 +582,7 @@ import{e as t,_ as e,o as i,i as s,x as r,a,n as o,t as n,m as l,b as d,E as c,c
                     target="_blank"
                   >
                     ${Ho}
-                    <div slot="headline">Visit Device</div>
+                    <div slot="headline">Upload Media</div>
                   </ew-list-item>
                 `}
           ${this._manifest.home_assistant_domain&&this._isOnline?r`
