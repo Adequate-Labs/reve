@@ -31,6 +31,7 @@ jobs:
           initial_version: "1.0.0"
           major_pattern: "(BREAKING CHANGE:|!:)"
           minor_pattern: "feat:"
+          patch_pattern: "fix:|perf:"
 
       - name: Update manifest version
         if: steps.version.outputs.incremented == 'true'

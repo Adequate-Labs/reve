@@ -52,4 +52,4 @@ Omit `-CompileOnly` to compile and stage binaries in **committed** `flasher/firm
 
 ## Versioning and releases
 
-Every push to `main` runs `.github/workflows/release.yml`, which computes the next version from conventional commit prefixes (`feat:` → minor, `!:`/`BREAKING CHANGE:` → major, everything else → patch), writes it into `flasher/manifest.json`, tags `v<version>`, and creates a GitHub release. No version bump means no release.
+Every push to `main` runs `.github/workflows/release.yml`, which computes the next version from conventional commit prefixes (`feat:` → minor, `fix:`/`perf:` → patch, `!:`/`BREAKING CHANGE:` → major, other prefixes → no bump), writes it into `flasher/manifest.json`, tags `v<version>`, and creates a GitHub release. No version bump means no release.
