@@ -731,7 +731,7 @@ import{e as t,_ as e,o as i,i as s,x as r,a,n as o,t as n,m as l,b as d,E as c,c
         <div slot="content">
           <ewt-page-message
             .icon=${"🎉"}
-            label="Device connected to the network!"
+            label="Select Wi-Fi Upload option on Rêve, then click below to upload media"
           ></ewt-page-message>
           ${t?r`
                   <ew-list>
@@ -743,7 +743,7 @@ import{e as t,_ as e,o as i,i as s,x as r,a,n as o,t as n,m as l,b as d,E as c,c
                               @click=${()=>{this._state="DASHBOARD"}}
                             >
                               ${Ho}
-                              <div slot="headline">Visit Device</div>
+                              <div slot="headline">Upload Media</div>
                             </ew-list-item>
                           `}
                     ${this._manifest.home_assistant_domain?r`
