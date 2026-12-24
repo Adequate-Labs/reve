@@ -1,0 +1,56 @@
+name: Semantic release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    # Skip runs triggered by this workflow's own release commits to avoid a loop.
+    if: github.actor != 'github-actions[bot]'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine version from conventional commits
+        id: version
+        uses: PaulHatch/semantic-version@v5.4.0
+        with:
+          tag_prefix: "v"
+          version_format: "${major}.${minor}.${patch}"
+          initial_version: "1.0.0"
+          major_pattern: "(BREAKING CHANGE:|!:)"
+          minor_pattern: "feat:"
+
+      - name: Update manifest version
+        if: steps.version.outputs.incremented == 'true'
+        run: |
+          tmp=$(mktemp)
+          jq --arg v "${{ steps.version.outputs.version }}" '.version = $v' flasher/manifest.json > "$tmp"
+          mv "$tmp" flasher/manifest.json
+
+      - name: Commit version bump and tag
+        if: steps.version.outputs.incremented == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add flasher/manifest.json
+          git commit -m "chore(release): v${{ steps.version.outputs.version }}"
+          git tag "${{ steps.version.outputs.version_tag }}"
+          git push --follow-tags
+
+      - name: Create GitHub release
+        if: steps.version.outputs.incremented == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "${{ steps.version.outputs.version_tag }}" --generate-notes
