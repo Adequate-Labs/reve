@@ -1,21 +1,58 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <title>Memory Ornament Flasher</title>
+  <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Memory Ornament Flasher</title>
   <script type="module" src="esp-web-tools/install-button.js"></script>
   <style>
-    body { font-family: sans-serif; max-width: 480px; margin: 3rem auto; padding: 0 1rem; }
+    :root{--bg:#eef0e9;--surface:#fbfbf8;--ink:#2b352b;--muted:#7d8a7a;--line:#dfe3d8;
+     --accent:#5f8a6f;--accent-ink:#3c5a46}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--ink);
+     font-family:system-ui,"Segoe UI",sans-serif;font-size:15px;line-height:1.5}
+    .page{max-width:720px;margin:0 auto;padding:32px 24px 64px}
+    header{display:flex;align-items:baseline;justify-content:space-between;
+     padding-bottom:24px;border-bottom:1px solid var(--line)}
+    .wordmark{font-size:17px;font-weight:600;letter-spacing:-.01em}
+    .status{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+    .dot{width:8px;height:8px;border-radius:50%;background:var(--accent)}
+    section{margin-top:32px}
+    h2{font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
+     color:var(--muted);margin:0 0 12px}
+    .card{border:1px solid var(--line);border-radius:10px;background:var(--surface);
+     padding:24px}
+    .hint{font-size:13px;color:var(--muted);margin:6px 0 0}
+    .steps{margin:0;padding-left:20px}
+    .steps li{margin:4px 0}
+    .btn{font:inherit;font-size:14px;font-weight:600;padding:8px 18px;border-radius:8px;
+     border:1px solid transparent;cursor:pointer}
+    .btn.primary{background:var(--accent);color:#fff}
+    .warn{color:var(--accent-ink)}
   </style>
 </head>
 <body>
-  <h1>Memory Ornament</h1>
-  <p>Plug in the ornament over USB, then:</p>
-  <esp-web-install-button manifest="manifest.json">
-    <button slot="activate">Install / Update Firmware</button>
-    <span slot="unsupported">This page needs a browser with WebSerial (Chrome or Edge).</span>
-    <span slot="not-allowed">Serial access was blocked — allow it and reload.</span>
-  </esp-web-install-button>
-  <p>After flashing, the page will offer to connect the device to your Wi-Fi.</p>
+<div class="page">
+  <header><span class="wordmark">Memory Ornament</span>
+   <span class="status"><span class="dot"></span><span>Firmware installer</span></span></header>
+  <section>
+    <h2>Install firmware</h2>
+    <div class="card">
+      <ol class="steps">
+        <li>Plug the ornament in over USB.</li>
+        <li>Click the button and pick the ornament's serial port.</li>
+        <li>Keep the tab open until flashing finishes.</li>
+      </ol>
+      <p class="hint">After flashing, the page will offer to connect the device to your Wi-Fi.</p>
+      <div style="margin-top:16px">
+        <esp-web-install-button manifest="manifest.json">
+          <button slot="activate" class="btn primary">Install / Update Firmware</button>
+          <span slot="unsupported" class="hint warn">This page needs a browser with WebSerial (Chrome or Edge).</span>
+          <span slot="not-allowed" class="hint warn">Serial access was blocked — allow it and reload.</span>
+        </esp-web-install-button>
+      </div>
+    </div>
+  </section>
+</div>
 </body>
 </html>
