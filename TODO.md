@@ -2,6 +2,9 @@
 
 Open work only. These items are not descriptions of supported behavior; see the [user guide](README.md) for current operation.
 
+- [x] Make repo public
+- [x] Enable Pages for flasher
+
 ## Bugs to investigate
 
 - [ ] Black screen/freeze after upload.

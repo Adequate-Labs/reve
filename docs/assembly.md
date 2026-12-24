@@ -1,3 +1,4 @@
 # Assembly
 
-_TODO: parts list and assembly steps._
+See MakerWorld for assembly instructions
+[Placeholder For Link]
